@@ -23,7 +23,7 @@ echo "Setting permissions for www-data"
 sudo chown -R www-data:www-data $kohaplugindir/Koha/Plugin/Fi/KohaSuomi/
 
 # Install plugins as koha
-sudo -ujraisa $KOHA_PATH/misc/devel/install_plugins.pl
+sudo -ukoha $KOHA_PATH/misc/devel/install_plugins.pl
 
 # Get package name
 # package_name=$(grep -Po '(?<=package\s).*?(?=\s*;)' $mypath/Koha/Plugin/Fi/KohaSuomi/*.pm)
