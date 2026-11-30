@@ -462,3 +462,64 @@
             error:
               type: string
               description: Error message
+
+/bibframe/store_edited:
+  post:
+    x-mojo-to: "Fi::KohaSuomi::BibframeManager::Controllers::BibframeController#store_edited"
+    operationId: storeEdited
+    x-koha-authorization:
+      permissions:
+        plugins: tool
+    tags:
+      - bibframe
+    summary: Store edited BIBFRAME triples
+    description: Stores edited BIBFRAME triples from the record builder into the semantic store
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - name: body
+        in: body
+        required: true
+        schema:
+          type: object
+          properties:
+            biblio_id:
+              type: integer
+            triples:
+              type: array
+              items:
+                type: object
+    responses:
+      200:
+        description: Stored successfully
+        schema:
+          type: object
+          properties:
+            biblio_id:
+              type: integer
+            resources_stored:
+              type: integer
+            properties_stored:
+              type: integer
+            links_stored:
+              type: integer
+            message:
+              type: string
+      400:
+        description: Bad request
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message
+      500:
+        description: Internal server error
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message

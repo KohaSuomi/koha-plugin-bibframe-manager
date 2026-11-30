@@ -31,6 +31,13 @@ export function usePluginApi() {
 
         async getMatchCandidates(status = 'pending', limit = 50, offset = 0) {
             return await httpClient.get(url + '/bibframe/match_candidates', { status, limit, offset });
+        },
+
+        async storeEditedRecord(biblioId, triples) {
+            return await httpClient.post(url + '/bibframe/store_edited', {
+                biblio_id: biblioId,
+                triples: triples
+            });
         }
     }
 }
