@@ -250,6 +250,33 @@ export const useBibframeStore = defineStore('bibframe', {
             }
         },
 
+        async saveEditedToDatabase() {
+            this.error = null;
+            const biblionumber = String(this.recordId || '');
+            if (!/^\\d+$/.test(biblionumber)) {
+                this.error = 'Load a numeric biblionumber before saving to the database';
+                return false;
+            }
+
+            this.isSaving = true;
+            try {
+                this.generateBibframe();
+                if (!this.allTriples || this.allTriples.length === 0) {
+                    throw new Error('No triples generated from the edited record');
+                }
+
+                const { storeEditedRecord } = usePluginApi();
+                const result = await storeEditedRecord(Number(biblionumber), this.allTriples);
+                this.success = result.message || 'Edited record saved to the database';
+                return true;
+            } catch (err) {
+                this.error = err.message || 'Failed to save edited record to the database';
+                return false;
+            } finally {
+                this.isSaving = false;
+            }
+        },
+
         populateEntitiesFromTriples(triples) {
             // Clear existing entities
             this.entities = [];
