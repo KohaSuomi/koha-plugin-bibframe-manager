@@ -701,7 +701,7 @@ sub search {
                 query => {
                     multi_match => {
                         query  => $query,
-                        fields => [ 'work.label', 'work.subjects.term', 'agents.name', 'manifestation.publisher' ],
+                        fields => [ '*' ],
                     },
                 },
                 size => $size,
