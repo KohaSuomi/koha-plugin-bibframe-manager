@@ -141,7 +141,7 @@ sub search {
     my $q   = $cgi->param('q') // '';
     my $results = [];
 
-    if ( $q =~ /\\S/ ) {
+    if ( $q =~ /\S/ ) {
         my $si = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
         eval { $results = $si->search( $q, 20 ); };
         if ($@) {

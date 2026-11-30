@@ -687,7 +687,7 @@ sub search {
     my ( $self, $query, $size ) = @_;
 
     $size //= 20;
-    return [] unless defined $query && $query =~ /\\S/;
+    return [] unless defined $query && $query =~ /\S/;
 
     $self->ensure_index();
 

@@ -448,7 +448,7 @@ sub search_index {
         my $q    = $c->param('q');
         my $size = $c->param('size') || 20;
 
-        unless ( defined $q && $q =~ /\\S/ ) {
+        unless ( defined $q && $q =~ /\S/ ) {
             return $c->render(
                 status  => 400,
                 openapi => { error => 'q is required' }
