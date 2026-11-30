@@ -5,7 +5,6 @@ import { useEntityHelpers, useFileOperations } from '../composables/utils.js';
 import PropertySuggestions from './PropertySuggestions.js';
 import EntityNode from './EntityNode.js';
 import OutputViewer from './OutputViewer.js';
-import SearchRecords from './SearchRecords.js';
 import MatchCandidates from './MatchCandidates.js';
 import SearchIndex from './SearchIndex.js';
 
@@ -15,7 +14,6 @@ export default {
         PropertySuggestions,
         EntityNode,
         OutputViewer,
-        SearchRecords,
         MatchCandidates,
         SearchIndex
     },
@@ -87,12 +85,9 @@ export default {
             <div class="row" v-if="activeTab === 'builder'">
                 <div class="col-12">
                     <div class="row align-items-start mb-3">
-                        <div class="col-md-7">
+                        <div class="col-12">
                             <h2><i class="fas fa-project-diagram"></i> Bibframe Record Builder</h2>
-                            <p class="text-muted">Create Bibframe records from scratch using BFFI (four-level RDA) or BIBFRAME 2.0 (Work > Instance > Item)</p>
-                        </div>
-                        <div class="col-md-5">
-                            <SearchRecords />
+                            <p class="text-muted">Create Bibframe records from scratch using BFFI (four-level RDA) or BIBFRAME 2.0 (Work > Instance > Item). Load a record from the Search index tab ("Edit in builder").</p>
                         </div>
                     </div>
 
