@@ -2,7 +2,8 @@ const { ref } = Vue;
 
 export default {
     name: 'SearchIndex',
-    setup() {
+    emits: ['edit'],
+    setup(props, { emit }) {
         const query = ref('');
         const results = ref([]);
         const loading = ref(false);
@@ -25,7 +26,11 @@ export default {
             }
         };
 
-        return { query, results, loading, error, search };
+        const editRecord = (biblioId) => {
+            emit('edit', biblioId);
+        };
+
+        return { query, results, loading, error, search, editRecord };
     },
     template: `
     <div class="search-index">
@@ -56,10 +61,9 @@ export default {
                                target="_blank" class="btn btn-sm btn-outline-secondary me-2">
                                 <i class="fas fa-eye"></i> View record
                             </a>
-                            <a :href="'/cgi-bin/koha/cataloguing/addbiblio.pl?biblionumber=' + r.source.biblio_id"
-                               target="_blank" class="btn btn-sm btn-outline-primary">
-                                <i class="fas fa-edit"></i> Edit record
-                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-primary" @click="editRecord(r.source.biblio_id)">
+                                <i class="fas fa-edit"></i> Edit in builder
+                            </button>
                         </div>
                     </div>
                     <span class="badge bg-secondary">{{ r.id }}</span>

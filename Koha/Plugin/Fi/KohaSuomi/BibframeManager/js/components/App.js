@@ -24,6 +24,11 @@ export default {
         const { getEntityIcon } = useEntityHelpers();
         const activeTab = ref('search');
 
+        const handleEdit = async (biblioId) => {
+            activeTab.value = 'builder';
+            await store.convertRecord(biblioId);
+        };
+
         onMounted(() => {
             store.generateRecordId();
         });
@@ -31,7 +36,8 @@ export default {
         return {
             store,
             getEntityIcon,
-            activeTab
+            activeTab,
+            handleEdit
         };
     },
     template: `
@@ -169,7 +175,7 @@ export default {
             <div v-if="activeTab === 'search'">
                 <h2><i class="fas fa-search"></i> Search index</h2>
                 <p class="text-muted">Search the Elasticsearch index built from the semantic store.</p>
-                <SearchIndex />
+                <SearchIndex @edit="handleEdit" />
             </div>
         </div>
     `
