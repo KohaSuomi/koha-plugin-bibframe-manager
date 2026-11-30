@@ -1,5 +1,5 @@
 // Main App Component
-const { onMounted, ref } = Vue;
+const { onMounted, ref, watch } = Vue;
 import { useBibframeStore } from '../store/index.js';
 import { useEntityHelpers, useFileOperations } from '../composables/utils.js';
 import PropertySuggestions from './PropertySuggestions.js';
@@ -26,6 +26,15 @@ export default {
             activeTab.value = 'builder';
             await store.convertRecord(biblioId);
         };
+
+        // Re-convert the loaded record when the standard changes, so the
+        // builder shows the matching entity ladder (e.g. Instance for
+        // BIBFRAME 2.0) instead of dropping entities.
+        watch(() => store.standard, async (newVal, oldVal) => {
+            if (newVal !== oldVal && /^\d+$/.test(String(store.recordId || ''))) {
+                await store.convertRecord(store.recordId);
+            }
+        });
 
         onMounted(() => {
             store.generateRecordId();
