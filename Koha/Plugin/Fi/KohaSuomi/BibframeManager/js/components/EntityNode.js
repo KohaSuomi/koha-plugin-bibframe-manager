@@ -119,6 +119,10 @@ export default {
                                         :value="suggestion.value">
                                     {{ suggestion.label }}
                                 </option>
+                                <option v-if="prop.predicate && prop.predicate !== 'custom' && !store.getPropertyOnly(entity.type).some(s => s.value === prop.predicate)"
+                                        :value="prop.predicate">
+                                    {{ prop.predicate }}
+                                </option>
                                 <option value="custom">Custom Property...</option>
                             </select>
 
@@ -163,6 +167,10 @@ export default {
                                         :key="suggestion.value"
                                         :value="suggestion.value">
                                     {{ suggestion.label }}
+                                </option>
+                                <option v-if="rel.predicate && rel.predicate !== 'custom' && !store.getRelationshipSuggestions(entity.type).some(s => s.value === rel.predicate)"
+                                        :value="rel.predicate">
+                                    {{ rel.predicate }}
                                 </option>
                                 <option value="custom">Custom...</option>
                             </select>

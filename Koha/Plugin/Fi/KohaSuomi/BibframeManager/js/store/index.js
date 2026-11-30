@@ -1,7 +1,7 @@
 // Pinia Store for Bibframe Manager
 const { defineStore } = Pinia;
 import { usePluginApi } from '../composables/api.js';
-import { propertySuggestions, relationships, locPropertySuggestions, locRelationships } from '../config/property-suggestions.js';
+import { propertySuggestions, relationships, locPropertySuggestions, locRelationships, namespaces } from '../config/property-suggestions.js';
 
 export const useBibframeStore = defineStore('bibframe', {
     state: () => ({
@@ -315,7 +315,24 @@ export const useBibframeStore = defineStore('bibframe', {
                 // Extract entity type from bffi:Work, bf:Work, or full URI
                 const entityType = extractEntityType(typeTriple.object);
                 if (!entityType) return;
-                
+
+                // Suggestions for this entity type under the active standard
+                const suggestionSource = this.standard === 'bibframe2' ? this.locPropertySuggestions : this.propertySuggestions;
+                if (!suggestionSource[entityType]) suggestionSource[entityType] = [];
+                const suggestions = suggestionSource[entityType];
+
+                // Abbreviate a full predicate URI to its prefixed form so it
+                // matches the dropdown option values (e.g. http://.../bffi:title -> bffi:title).
+                const abbreviatePredicate = (predicate) => {
+                    if (!predicate || !/^https?:\/\//.test(predicate)) return predicate;
+                    for (const [prefix, uri] of Object.entries(namespaces)) {
+                        if (predicate.startsWith(uri)) {
+                            return prefix + ':' + predicate.slice(uri.length);
+                        }
+                    }
+                    return predicate;
+                };
+
                 // Create new entity
                 const entity = {
                     type: entityType,
@@ -323,27 +340,48 @@ export const useBibframeStore = defineStore('bibframe', {
                     properties: [],
                     relationships: []
                 };
-                
+
                 // Process all triples for this subject
                 subjectTriples.forEach(triple => {
                     // Skip rdf:type as it's already used to determine entity type
                     if (isTypePredicate(triple.predicate)) return;
-                    
-                    // Check if it's a relationship (URI) or property (literal)
-                    if (triple.object_type === 'uri') {
-                        // It's a relationship
-                        entity.relationships.push({
-                            predicate: triple.predicate,
-                            customPredicate: '',
-                            targetUri: triple.object
-                        });
-                    } else {
+
+                    const predicate = abbreviatePredicate(triple.predicate);
+                    let suggestion = suggestions.find(s => s.value === predicate);
+
+                    // Classify by the suggestion's declared type when known, so the
+                    // row lands in the section whose dropdown actually contains it.
+                    // Fall back to object type for unknown predicates.
+                    const isProperty = suggestion
+                        ? suggestion.type === 'property'
+                        : (triple.object_type !== 'uri');
+
+                    // Make sure any predicate coming from a converted record is
+                    // present in the dropdown list, so it is not "missing" when
+                    // editing.
+                    if (!suggestion) {
+                        suggestion = {
+                            label: String(predicate).split(/[:#\/]/).pop() || predicate,
+                            value: predicate,
+                            type: isProperty ? 'property' : 'relationship'
+                        };
+                        suggestions.push(suggestion);
+                    }
+
+                    if (isProperty) {
                         // It's a property
                         entity.properties.push({
-                            predicate: triple.predicate,
+                            predicate: predicate,
                             customPredicate: '',
                             object: triple.object,
                             objectType: triple.object_type || 'literal'
+                        });
+                    } else {
+                        // It's a relationship
+                        entity.relationships.push({
+                            predicate: predicate,
+                            customPredicate: '',
+                            targetUri: triple.object
                         });
                     }
                 });
