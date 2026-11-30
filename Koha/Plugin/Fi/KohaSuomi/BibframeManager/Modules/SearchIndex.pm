@@ -971,7 +971,7 @@ sub _component_parts_data {
     my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Esmapping::get_section('component_parts') || {};
     my $limit = $cfg->{limit} || 100;
     my $fields = $cfg->{fields}
-        || { host_title => 'host_title', host_issn => 'host_issn', volume => 'volume_designation' };
+        || { component_title => 'r.label', host_title => 'host_title', host_issn => 'host_issn', volume => 'volume_designation' };
 
     # Build SELECT list from config field mappings (doc_key -> column)
     my @sel_cols;

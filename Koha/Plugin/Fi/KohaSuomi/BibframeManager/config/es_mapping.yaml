@@ -121,6 +121,7 @@ subjects:
 component_parts:
   limit: 100
   fields:
+    component_title: "r.label"
     host_title: "host_title"
     host_issn:  "host_issn"
     volume:     "volume_designation"

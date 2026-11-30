@@ -76,7 +76,8 @@ export default {
                         <div v-if="r.source && r.source.component_parts && r.source.component_parts.length">
                             <small class="text-muted" v-for="(cp, i) in r.source.component_parts" :key="i">
                                 <i class="fas fa-puzzle-piece"></i>
-                                {{ cp.host_title || '' }}
+                                {{ cp.component_title || cp.host_title || '' }}
+                                <span v-if="cp.host_title && cp.component_title"> (host: {{ cp.host_title }})</span>
                                 <span v-if="cp.host_issn"> (ISSN {{ cp.host_issn }})</span>
                                 <span v-if="cp.volume"> — {{ cp.volume }}</span>
                                 <br v-if="i < r.source.component_parts.length - 1" />
