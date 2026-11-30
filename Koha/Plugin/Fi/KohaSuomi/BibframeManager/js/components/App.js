@@ -36,6 +36,7 @@ export default {
     },
     template: `
         <div class="container-fluid mt-4">
+            <h1 class="mb-3">Bibframe Manager</h1>
             <ul class="nav nav-tabs mb-3">
                 <li class="nav-item">
                     <button class="nav-link" :class="{ active: activeTab === 'search' }"
