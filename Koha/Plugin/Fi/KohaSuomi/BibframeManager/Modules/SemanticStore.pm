@@ -261,8 +261,12 @@ sub store_bibframe_rdf {
     my %relationship_map = map { $_ => $_ } qw(
         hasExpression expressionOf manifestationOfExpression expressionManifested
         hasInstance instanceOf hasItem itemOf contribution subject partOf hasPart
-        agent creator contributor
+        agent creator contributor associatedResource
     );
+    # marc2bibframe2 (XSLT engine) emits bf:associatedResource for MARC 773/774
+    # host links instead of bf:partOf/bf:hasPart. Treat them as partOf so the
+    # component-parts table and search index can materialize them.
+    $relationship_map{associatedResource} = 'partOf';
 
     my (%types_by_subject, %labels, %label_priorities, %sequence);
     my (%agent_of_subject, %pending_role_by_subject, %agent_role, %marc_key_by_subject);
@@ -759,7 +763,7 @@ sub _execute_bibframe_storage {
         VALUES (?, ?, ?, NULL, ?, ?, ?)
         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id),
             resource_type = VALUES(resource_type),
-            biblio_id = IF(?, NULL, VALUES(biblio_id)),
+            biblio_id = IF(?, COALESCE(biblio_id, VALUES(biblio_id)), VALUES(biblio_id)),
             item_id = COALESCE(VALUES(item_id), item_id),
             label = IF(VALUES(label) = '', label, VALUES(label)),
             label_normalized = IF(VALUES(label_normalized) = '', label_normalized, VALUES(label_normalized)),

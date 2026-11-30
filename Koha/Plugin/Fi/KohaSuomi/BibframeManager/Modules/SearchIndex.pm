@@ -986,7 +986,10 @@ sub _component_parts_data {
         "SELECT $sel
          FROM record_component_parts cp
          JOIN record_resources r ON r.id = cp.component_resource_id
-         WHERE r.biblio_id = ? OR cp.host_resource_id IN (
+         WHERE cp.component_resource_id IN (
+             SELECT id FROM record_resources WHERE biblio_id = ?
+         )
+            OR cp.host_resource_id IN (
              SELECT id FROM record_resources WHERE biblio_id = ?
          )
          LIMIT $limit"
