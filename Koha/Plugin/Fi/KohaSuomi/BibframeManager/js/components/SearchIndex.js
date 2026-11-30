@@ -73,12 +73,13 @@ export default {
                                 {{ (r.source.work.subjects || []).map(s => s.term).join(', ') }}
                             </small>
                         </div>
-                        <div v-if="r.source && r.source.component_parts">
-                            <small class="text-muted">
+                        <div v-if="r.source && r.source.component_parts && r.source.component_parts.length">
+                            <small class="text-muted" v-for="(cp, i) in r.source.component_parts" :key="i">
                                 <i class="fas fa-puzzle-piece"></i>
-                                {{ r.source.component_parts.host_title || '' }}
-                                <span v-if="r.source.component_parts.host_issn"> (ISSN {{ r.source.component_parts.host_issn }})</span>
-                                <span v-if="r.source.component_parts.volume"> — {{ r.source.component_parts.volume }}</span>
+                                {{ cp.host_title || '' }}
+                                <span v-if="cp.host_issn"> (ISSN {{ cp.host_issn }})</span>
+                                <span v-if="cp.volume"> — {{ cp.volume }}</span>
+                                <br v-if="i < r.source.component_parts.length - 1" />
                             </small>
                         </div>
                         <div>
