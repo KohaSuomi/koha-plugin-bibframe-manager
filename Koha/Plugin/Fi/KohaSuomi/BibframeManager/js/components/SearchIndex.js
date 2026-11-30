@@ -56,7 +56,10 @@ export default {
                                 {{ (r.source.work.subjects || []).map(s => s.term).join(', ') }}
                             </small>
                         </div>
-                        <div class="mt-2">
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-secondary d-block mb-2">{{ r.id }}</span>
+                        <div>
                             <a :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id"
                                target="_blank" class="btn btn-sm btn-outline-secondary me-2">
                                 <i class="fas fa-eye"></i> View record
@@ -66,7 +69,6 @@ export default {
                             </button>
                         </div>
                     </div>
-                    <span class="badge bg-secondary">{{ r.id }}</span>
                 </div>
                 <small class="text-muted">score: {{ r.score }}</small>
             </div>
