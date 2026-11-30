@@ -13,6 +13,7 @@ export default {
         const rdfContent = ref('');
         const rdfBiblio = ref(null);
         const detail = ref(null);
+        const triples = ref([]);
 
         const viewRdf = async (biblioId) => {
             rdfBiblio.value = biblioId;
@@ -20,10 +21,22 @@ export default {
             rdfLoading.value = true;
             rdfContent.value = '';
             detail.value = null;
+            triples.value = [];
             try {
-                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + biblioId);
-                if (!res.ok) throw new Error('Failed to load linked data');
-                detail.value = await res.json();
+                const [summaryRes, storeRes] = await Promise.all([
+                    fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + biblioId),
+                    fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ method: 'biblio_id', biblio_id: biblioId, format: 'json', standard: 'bibframe2' })
+                    })
+                ]);
+                if (!summaryRes.ok) throw new Error('Failed to load linked data');
+                detail.value = await summaryRes.json();
+                if (storeRes.ok) {
+                    const storeData = await storeRes.json();
+                    triples.value = storeData.triples || [];
+                }
             } catch (e) {
                 rdfContent.value = 'Error: ' + e.message;
             } finally {
@@ -66,7 +79,7 @@ export default {
             }
         };
 
-        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, parseIdentifiers };
+        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, parseIdentifiers };
     },
     template: `
     <div class="search-index">
@@ -187,6 +200,24 @@ export default {
                                     </p>
                                     <p v-if="inst.uri" class="mb-0"><small class="text-muted">{{ inst.uri }}</small></p>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div v-if="triples && triples.length" class="mt-3">
+                            <h6>All linked triples ({{ triples.length }})</h6>
+                            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead>
+                                        <tr><th>Subject</th><th>Predicate</th><th>Object</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="(t, i) in triples" :key="i">
+                                            <td><small>{{ t.subject }}</small></td>
+                                            <td><small>{{ t.predicate }}</small></td>
+                                            <td><small>{{ t.object }}</small></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
