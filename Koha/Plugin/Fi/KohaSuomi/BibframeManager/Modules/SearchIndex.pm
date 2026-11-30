@@ -282,7 +282,6 @@ sub _mapping {
         },
         suggest => {
             type => 'completion',
-            contexts => [],
         },
     };
 
