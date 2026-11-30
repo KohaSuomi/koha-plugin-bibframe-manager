@@ -22,7 +22,7 @@ export default {
     setup() {
         const store = useBibframeStore();
         const { getEntityIcon } = useEntityHelpers();
-        const activeTab = ref('builder');
+        const activeTab = ref('search');
 
         onMounted(() => {
             store.generateRecordId();
@@ -38,6 +38,12 @@ export default {
         <div class="container-fluid mt-4">
             <ul class="nav nav-tabs mb-3">
                 <li class="nav-item">
+                    <button class="nav-link" :class="{ active: activeTab === 'search' }"
+                            @click="activeTab = 'search'">
+                        <i class="fas fa-search"></i> Search index
+                    </button>
+                </li>
+                <li class="nav-item">
                     <button class="nav-link" :class="{ active: activeTab === 'builder' }"
                             @click="activeTab = 'builder'">
                         <i class="fas fa-edit"></i> Record builder
@@ -47,12 +53,6 @@ export default {
                     <button class="nav-link" :class="{ active: activeTab === 'candidates' }"
                             @click="activeTab = 'candidates'">
                         <i class="fas fa-object-group"></i> Work match candidates
-                    </button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link" :class="{ active: activeTab === 'search' }"
-                            @click="activeTab = 'search'">
-                        <i class="fas fa-search"></i> Search index
                     </button>
                 </li>
             </ul>
