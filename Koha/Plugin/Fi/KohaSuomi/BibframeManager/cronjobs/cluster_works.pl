@@ -20,6 +20,7 @@ use utf8;
 use open ':std', ':encoding(UTF-8)';
 use Pod::Usage;
 use C4::Context;
+use Koha::Plugins;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::WorkClusterer;
 
 my $dry_run;

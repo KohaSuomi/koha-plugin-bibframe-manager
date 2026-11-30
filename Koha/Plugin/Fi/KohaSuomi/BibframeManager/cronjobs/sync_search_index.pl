@@ -19,12 +19,20 @@
 #   perl sync_search_index.pl --index 123          # upsert one
 #   perl sync_search_index.pl --delete 123         # remove one
 
+BEGIN {
+    # find Koha's Perl modules
+    # test carefully before changing this
+    use FindBin;
+    eval { require "$FindBin::Bin/../kohalib.pl" };
+}
+
 use Modern::Perl;
 use Getopt::Long qw(GetOptions);
 use utf8;
 use open ':std', ':encoding(UTF-8)';
 use Pod::Usage;
 use C4::Context;
+use Koha::Plugins;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex;
 
 my $all;

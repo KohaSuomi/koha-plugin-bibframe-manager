@@ -21,6 +21,7 @@ use open ':std', ':encoding(UTF-8)';
 use Pod::Usage;
 use FindBin qw($Bin);
 use C4::Context;
+use Koha::Plugins;
 use MARC::Record;
 use MARC::File::XML (BinaryEncoding => 'utf8');
 use Koha::Biblios;
