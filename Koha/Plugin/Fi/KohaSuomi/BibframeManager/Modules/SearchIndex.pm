@@ -722,7 +722,7 @@ sub search {
         };
     }
 
-    return \\@hits;
+    return \@hits;
 }
 
 =head2 delete_document
