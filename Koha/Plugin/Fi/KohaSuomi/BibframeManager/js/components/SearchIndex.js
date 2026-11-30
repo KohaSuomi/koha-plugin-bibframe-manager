@@ -51,10 +51,38 @@ export default {
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <strong>{{ r.source && r.source.work ? r.source.work.label : r.id }}</strong>
-                        <div v-if="r.source && r.source.work && r.source.work.subjects">
+                        <div v-if="r.source && r.source.agents && r.source.agents.length">
                             <small class="text-muted">
+                                <i class="fas fa-user"></i>
+                                {{ (r.source.agents || []).map(a => a.name + (a.role ? ' (' + a.role + ')' : '')).join(', ') }}
+                            </small>
+                        </div>
+                        <div v-if="r.source && r.source.manifestation">
+                            <small class="text-muted">
+                                <i class="fas fa-building"></i>
+                                {{ r.source.manifestation.publisher || '' }}
+                                <span v-if="r.source.manifestation.date"> — {{ r.source.manifestation.date }}</span>
+                                <span v-if="r.source.manifestation.formats && r.source.manifestation.formats.length">
+                                    ({{ r.source.manifestation.formats.join(', ') }})
+                                </span>
+                            </small>
+                        </div>
+                        <div v-if="r.source && r.source.work && r.source.work.subjects && r.source.work.subjects.length">
+                            <small class="text-muted">
+                                <i class="fas fa-tags"></i>
                                 {{ (r.source.work.subjects || []).map(s => s.term).join(', ') }}
                             </small>
+                        </div>
+                        <div v-if="r.source && r.source.component_parts">
+                            <small class="text-muted">
+                                <i class="fas fa-puzzle-piece"></i>
+                                {{ r.source.component_parts.host_title || '' }}
+                                <span v-if="r.source.component_parts.host_issn"> (ISSN {{ r.source.component_parts.host_issn }})</span>
+                                <span v-if="r.source.component_parts.volume"> — {{ r.source.component_parts.volume }}</span>
+                            </small>
+                        </div>
+                        <div>
+                            <small class="text-muted">biblio_id: {{ r.source.biblio_id }}</small>
                         </div>
                     </div>
                     <div class="text-end">
