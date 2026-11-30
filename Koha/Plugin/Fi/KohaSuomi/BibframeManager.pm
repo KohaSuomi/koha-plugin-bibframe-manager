@@ -12,6 +12,7 @@ use JSON;
 use File::Slurp;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Database;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
 
 ## Here we set our plugin version
 our $VERSION = "2.0.0";
@@ -53,6 +54,82 @@ sub tool {
     my $template = $self->get_template({ file => 'tool.tt' });
     print $cgi->header(-charset => 'utf-8');
     print $template->output();
+}
+
+## The 'configure' method provides the administration page for the plugin's
+## Elasticsearch settings.  The settings are stored in plugin_data and are the
+## runtime source of truth for sync_search_index.pl / SearchIndex.
+sub configure {
+    my ( $self, $args ) = @_;
+
+    my $cgi = $self->{'cgi'};
+    my @messages;
+    my $saved = 0;
+
+    my $config = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new({});
+    $config->load_for_configure;
+
+    my $es_server   = $config->loadedServerForDisplay();
+    my $es_index    = $config->loadedIndexForDisplay();
+    my $es_username = $config->loadedUsernameForDisplay();
+    my $es_enabled  = $config->loadedEnabledForDisplay();
+
+    # Each action below is exclusive and all are POSTs needing a valid token.
+    if ( $cgi->request_method eq 'POST' && $cgi->param('save') ) {
+
+        # Show what was submitted so a failed save keeps the typed values.
+        $es_server   = $cgi->param('es_server')   // '';
+        $es_index    = $cgi->param('es_index')    // '';
+        $es_username = $cgi->param('es_username') // '';
+        $es_enabled  = ( $cgi->param('es_enabled') ? 1 : 0 );
+
+        if ( !$self->_csrf_token_valid($cgi) ) {
+            push @messages, { alert_class => 'danger', text => 'CSRF token validation failed.' };
+        }
+        elsif ( $config->save($cgi) ) {
+            $saved = 1;
+            push @messages, { alert_class => 'success', text => 'Configuration saved.' };
+            $config->load_for_configure;
+            $es_server   = $config->loadedServerForDisplay();
+            $es_index    = $config->loadedIndexForDisplay();
+            $es_username = $config->loadedUsernameForDisplay();
+            $es_enabled  = $config->loadedEnabledForDisplay();
+        }
+        else {
+            my $err = $config->last_save_error || 'unknown';
+            push @messages, { alert_class => 'danger', text => "Failed to save configuration: $err" };
+        }
+    }
+    my $has_stored_config = ( ( $config->es_server() // '' ) =~ /\S/ )
+        || ( ( $config->es_index() // '' ) =~ /\S/ )
+        ? 1 : 0;
+
+    my $template = $self->get_template( { file => 'config.tt' } );
+    $template->param(
+        es_server            => $es_server,
+        es_index             => $es_index,
+        es_username          => $es_username,
+        es_enabled           => $es_enabled,
+        messages             => \@messages,
+        saved                => $saved,
+        has_stored_config    => $has_stored_config,
+    );
+
+    print $cgi->header( -charset => 'utf-8' );
+    print $template->output();
+}
+
+sub _csrf_token_valid {
+    my ( $self, $cgi ) = @_;
+
+    return unless $cgi;
+
+    return Koha::Token->new->check_csrf(
+        {
+            session_id => scalar $cgi->cookie('CGISESSID'),
+            token      => scalar $cgi->param('csrf_token'),
+        }
+    );
 }
 
 ## API routes configuration

@@ -1,0 +1,76 @@
+[% INCLUDE 'doc-head-open.inc' %]
+<title>Bibframe Manager - Elasticsearch configuration</title>
+[% INCLUDE 'doc-head-close.inc' %]
+</head>
+<body id="plugins_bibframemanager_configure" class="plugins">
+[% WRAPPER 'header.inc' %]
+    [% INCLUDE 'cat-search.inc' %]
+[% END %]
+
+<div class="main container-fluid">
+    <div class="row">
+        <div class="col-12 col-xl-10">
+            <main>
+
+                [% INCLUDE 'messages.inc' %]
+
+                <div id="breadcrumbs"><a href="/cgi-bin/koha/mainpage.pl">Home</a> &rsaquo; <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a> &rsaquo; Bibframe Manager configuration</div>
+
+                [% IF saved %]
+                    <div class="alert alert-success mt-3">Configuration saved.</div>
+                [% END %]
+
+                [% FOREACH message IN messages %]
+                    <div class="alert alert-[% message.alert_class | html %] mt-3">[% message.text | html %]</div>
+                [% END %]
+
+                <div class="page-section mt-3">
+                    <h1>Elasticsearch configuration</h1>
+                    <p class="help-block">These settings are stored in plugin_data and are used by sync_search_index.pl and the REST API. Environment variables and constructor arguments still take precedence over them.</p>
+
+                    <form method="post" class="validated">
+                        [% INCLUDE 'csrf-token.inc' %]
+                        <input type="hidden" name="class" value="[% CLASS | html %]"/>
+                        <input type="hidden" name="method" value="[% METHOD | html %]"/>
+                        <input type="hidden" name="save" value="1" />
+
+                        <fieldset class="rows">
+                            <legend>Connection</legend>
+                            <ol>
+                                <li>
+                                    <label for="es_server">ES server URL</label>
+                                    <input type="text" id="es_server" name="es_server" value="[% es_server | html %]" size="60" />
+                                </li>
+                                <li>
+                                    <label for="es_index">Index name / prefix</label>
+                                    <input type="text" id="es_index" name="es_index" value="[% es_index | html %]" size="40" />
+                                    <p class="hint">Leave empty to use the default prefix (bibframe_entities). A non-empty value is used as the prefix with the model suffix (e.g. _loc-3).</p>
+                                </li>
+                                <li>
+                                    <label for="es_username">Username</label>
+                                    <input type="text" id="es_username" name="es_username" value="[% es_username | html %]" size="40" />
+                                </li>
+                                <li>
+                                    <label for="es_password">Password</label>
+                                    <input type="password" id="es_password" name="es_password" value="" size="40" />
+                                    <p class="hint">Leave blank to keep the previously stored password.</p>
+                                </li>
+                                <li>
+                                    <label for="es_enabled">Enabled</label>
+                                    <input type="checkbox" id="es_enabled" name="es_enabled" value="1" [% IF es_enabled %]checked="checked"[% END %] />
+                                </li>
+                            </ol>
+                        </fieldset>
+
+                        <p>
+                            <input type="submit" value="Save configuration" class="btn btn-primary" />
+                        </p>
+                    </form>
+                </div>
+
+            </main>
+        </div>
+    </div>
+</div>
+
+[% INCLUDE 'intranet-bottom.inc' %]

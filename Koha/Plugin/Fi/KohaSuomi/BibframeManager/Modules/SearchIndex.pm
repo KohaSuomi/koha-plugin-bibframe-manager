@@ -7,6 +7,7 @@ use Try::Tiny;
 use Search::Elasticsearch;
 use C4::Context;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Esmapping;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BibframeGenerator;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BFFIProjector;
 
@@ -52,10 +53,16 @@ sub dbh {
 }
 
 # Resolves connection config with precedence: constructor > env > koha-conf.
+sub _plugin_config {
+    my ($self) = @_;
+    return $self->{_plugin_config} ||= Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new({});
+}
+
 sub _server {
     my ($self) = @_;
     return $self->{es_server}
         || $ENV{BIBFRAME_ES_SERVER}
+        || $self->_plugin_config->es_server()
         || (C4::Context->config('bibframe_manager') || {})->{es_server}
         || 'http://localhost:9200';
 }
@@ -69,10 +76,19 @@ sub _index {
     return $self->{es_index} if defined $self->{es_index};
     return $ENV{BIBFRAME_ES_INDEX} if defined $ENV{BIBFRAME_ES_INDEX};
 
+    my $plugin_index = $self->_plugin_config->es_index();
     my $conf = C4::Context->config('bibframe_manager');
-    my $prefix = ($conf && $conf->{es_index})
-        ? $conf->{es_index}
-        : $self->_config_index_prefix();
+
+    my $prefix;
+    if ( defined $plugin_index && $plugin_index =~ /\S/ ) {
+        $prefix = $plugin_index;
+    }
+    elsif ( $conf && $conf->{es_index} && $conf->{es_index} =~ /\S/ ) {
+        $prefix = $conf->{es_index};
+    }
+    else {
+        $prefix = $self->_config_index_prefix();
+    }
 
     # Otherwise namespace per model so loc-3 / wemi-4 / loc-raw can coexist.
     return "${prefix}_${model}";
@@ -118,6 +134,12 @@ sub sync_enabled {
 
     my $env = $ENV{BIBFRAME_ES_ENABLED};
     return 1 if defined $env && $env =~ /^(1|true|yes|on)$/i;
+    return 0 if defined $env;
+
+    my $plugin_raw = $self->_plugin_config->es_enabled_raw();
+    if ( defined $plugin_raw ) {
+        return ( $plugin_raw =~ /^(1|true|yes|on)$/i ) ? 1 : 0;
+    }
 
     my $conf = C4::Context->config('bibframe_manager');
     return 1 if $conf && $conf->{es_enabled}
@@ -131,6 +153,10 @@ sub _es_auth {
 
     my $user = $self->{es_username} || $ENV{BIBFRAME_ES_USERNAME};
     my $pass = $self->{es_password} || $ENV{BIBFRAME_ES_PASSWORD};
+
+    my $plugin = $self->_plugin_config;
+    $user ||= $plugin->es_username();
+    $pass ||= $plugin->es_password();
 
     my $conf = C4::Context->config('bibframe_manager') || {};
     $user ||= $conf->{es_username};
