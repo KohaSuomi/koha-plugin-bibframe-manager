@@ -8,6 +8,35 @@ export default {
         const results = ref([]);
         const loading = ref(false);
         const error = ref(null);
+        const rdfModal = ref(false);
+        const rdfLoading = ref(false);
+        const rdfContent = ref('');
+        const rdfBiblio = ref(null);
+
+        const viewRdf = async (biblioId) => {
+            rdfBiblio.value = biblioId;
+            rdfModal.value = true;
+            rdfLoading.value = true;
+            rdfContent.value = '';
+            try {
+                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({ method: 'biblio_id', biblio_id: biblioId, format: 'turtle', standard: 'bibframe2' })
+                });
+                if (!res.ok) throw new Error('Failed to load linked data');
+                const data = await res.json();
+                rdfContent.value = data.formatted || '';
+            } catch (e) {
+                rdfContent.value = 'Error: ' + e.message;
+            } finally {
+                rdfLoading.value = false;
+            }
+        };
+
+        const closeRdf = () => {
+            rdfModal.value = false;
+        };
 
         const search = async () => {
             if (!query.value.trim()) return;
@@ -30,7 +59,7 @@ export default {
             emit('edit', biblioId);
         };
 
-        return { query, results, loading, error, search, editRecord };
+        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio };
     },
     template: `
     <div class="search-index">
@@ -96,6 +125,9 @@ export default {
                             <button type="button" class="btn btn-sm btn-outline-primary" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
+                            <button type="button" class="btn btn-sm btn-outline-info ms-2" @click="viewRdf(r.source.biblio_id)">
+                                <i class="fas fa-project-diagram"></i> View linked data
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -103,6 +135,27 @@ export default {
             </div>
         </div>
         <p v-if="!loading && results.length === 0 && query" class="text-muted mt-2">No results.</p>
+
+        <!-- Linked data modal -->
+        <div v-if="rdfModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Linked data — biblio {{ rdfBiblio }}</h5>
+                        <button type="button" class="btn-close" @click="closeRdf"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div v-if="rdfLoading" class="text-center py-4">
+                            <i class="fas fa-spinner fa-spin"></i> Loading...
+                        </div>
+                        <pre v-else class="mb-0" style="white-space: pre-wrap;">{{ rdfContent }}</pre>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @click="closeRdf">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
     `
 };
