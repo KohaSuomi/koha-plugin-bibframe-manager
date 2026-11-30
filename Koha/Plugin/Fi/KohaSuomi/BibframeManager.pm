@@ -13,6 +13,7 @@ use File::Slurp;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Database;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex;
 
 ## Here we set our plugin version
 our $VERSION = "2.0.0";
@@ -130,6 +131,32 @@ sub _csrf_token_valid {
             token      => scalar $cgi->param('csrf_token'),
         }
     );
+}
+
+## The 'search' method provides a simple search UI over the Elasticsearch index.
+sub search {
+    my ( $self, $args ) = @_;
+
+    my $cgi = $self->{'cgi'};
+    my $q   = $cgi->param('q') // '';
+    my $results = [];
+
+    if ( $q =~ /\\S/ ) {
+        my $si = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
+        eval { $results = $si->search( $q, 20 ); };
+        if ($@) {
+            warn "Bibframe search error: $@";
+        }
+    }
+
+    my $template = $self->get_template( { file => 'search.tt' } );
+    $template->param(
+        q       => $q,
+        results => $results,
+    );
+
+    print $cgi->header( -charset => 'utf-8' );
+    print $template->output();
 }
 
 ## API routes configuration

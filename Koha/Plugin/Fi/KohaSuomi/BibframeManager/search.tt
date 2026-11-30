@@ -1,0 +1,51 @@
+[% INCLUDE 'doc-head-open.inc' %]
+<title>Bibframe Manager - Search</title>
+[% INCLUDE 'doc-head-close.inc' %]
+</head>
+<body id="plugins_bibframemanager_search" class="plugins">
+[% WRAPPER 'header.inc' %]
+    [% INCLUDE 'cat-search.inc' %]
+[% END %]
+
+<div class="main container-fluid">
+    <div class="row">
+        <div class="col-12 col-xl-10">
+            <main>
+                [% INCLUDE 'messages.inc' %]
+                <div id="breadcrumbs"><a href="/cgi-bin/koha/mainpage.pl">Home</a> &rsaquo; <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a> &rsaquo; Bibframe Manager search</div>
+
+                <div class="page-section mt-3">
+                    <h1>Search Bibframe index</h1>
+                    <form method="get" class="mb-3">
+                        <div class="input-group">
+                            <input type="text" name="q" value="[% q | html %]" class="form-control" placeholder="Search title, subject, agent..." />
+                            <button type="submit" class="btn btn-primary">Search</button>
+                        </div>
+                    </form>
+
+                    [% IF q %]
+                        <p>Results for <strong>[% q | html %]</strong>: [% results.size %]</p>
+                        <div class="list-group">
+                            [% FOREACH r IN results %]
+                                <div class="list-group-item">
+                                    <div class="d-flex justify-content-between">
+                                        <strong>[% r.source.work.label | html %]</strong>
+                                        <span class="badge bg-secondary">[% r.id | html %]</span>
+                                    </div>
+                                    [% IF r.source.work.subjects %]
+                                        <small class="text-muted">
+                                            [% FOREACH s IN r.source.work.subjects %][% s.term | html %][% IF !loop.last %], [% END %][% END %]
+                                        </small>
+                                    [% END %]
+                                    <div><small class="text-muted">score: [% r.score %]</small></div>
+                                </div>
+                            [% END %]
+                        </div>
+                    [% END %]
+                </div>
+            </main>
+        </div>
+    </div>
+</div>
+
+[% INCLUDE 'intranet-bottom.inc' %]

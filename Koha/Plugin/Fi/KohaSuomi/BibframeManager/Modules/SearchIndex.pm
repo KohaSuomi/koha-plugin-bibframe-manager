@@ -674,6 +674,57 @@ sub index_biblios {
     return scalar(@bulk) / 2;
 }
 
+=head2 search
+
+    my $hits = $self->search($query, $size);
+
+Runs a multi-match search over the index and returns an arrayref of hits
+(each with _id, _score and _source).
+
+=cut
+
+sub search {
+    my ( $self, $query, $size ) = @_;
+
+    $size //= 20;
+    return [] unless defined $query && $query =~ /\\S/;
+
+    $self->ensure_index();
+
+    my $es    = $self->client();
+    my $index = $self->_index();
+
+    my $res = eval {
+        $es->search(
+            index => $index,
+            body  => {
+                query => {
+                    multi_match => {
+                        query  => $query,
+                        fields => [ 'work.label', 'work.subjects.term', 'agents.name', 'manifestation.publisher' ],
+                    },
+                },
+                size => $size,
+            },
+        );
+    };
+    if ($@) {
+        warn "SearchIndex search error: $@";
+        return [];
+    }
+
+    my @hits;
+    for my $h ( @{ $res->{hits}{hits} || [] } ) {
+        push @hits, {
+            id     => $h->{_id},
+            score  => $h->{_score},
+            source => $h->{_source},
+        };
+    }
+
+    return \\@hits;
+}
+
 =head2 delete_document
 
     $self->delete_document($biblio_id);
