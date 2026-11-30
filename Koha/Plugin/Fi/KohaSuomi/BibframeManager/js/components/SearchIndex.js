@@ -1,4 +1,4 @@
-import { ref } from 'Vue';
+const { ref } = Vue;
 
 export default {
     name: 'SearchIndex',
