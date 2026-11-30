@@ -43,14 +43,26 @@ export default {
 
         <div class="list-group">
             <div v-for="r in results" :key="r.id" class="list-group-item">
-                <div class="d-flex justify-content-between">
-                    <strong>{{ r.source && r.source.work ? r.source.work.label : r.id }}</strong>
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <strong>{{ r.source && r.source.work ? r.source.work.label : r.id }}</strong>
+                        <div v-if="r.source && r.source.work && r.source.work.subjects">
+                            <small class="text-muted">
+                                {{ (r.source.work.subjects || []).map(s => s.term).join(', ') }}
+                            </small>
+                        </div>
+                        <div class="mt-2">
+                            <a :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id"
+                               target="_blank" class="btn btn-sm btn-outline-secondary me-2">
+                                <i class="fas fa-eye"></i> View record
+                            </a>
+                            <a :href="'/cgi-bin/koha/cataloguing/addbiblio.pl?biblionumber=' + r.source.biblio_id"
+                               target="_blank" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-edit"></i> Edit record
+                            </a>
+                        </div>
+                    </div>
                     <span class="badge bg-secondary">{{ r.id }}</span>
-                </div>
-                <div v-if="r.source && r.source.work && r.source.work.subjects">
-                    <small class="text-muted">
-                        {{ (r.source.work.subjects || []).map(s => s.term).join(', ') }}
-                    </small>
                 </div>
                 <small class="text-muted">score: {{ r.score }}</small>
             </div>
