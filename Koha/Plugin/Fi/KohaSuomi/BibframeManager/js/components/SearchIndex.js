@@ -86,7 +86,6 @@ export default {
                         </div>
                     </div>
                     <div class="text-end">
-                        <span class="badge bg-secondary d-block mb-2">{{ r.id }}</span>
                         <div>
                             <a :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id"
                                target="_blank" class="btn btn-sm btn-outline-secondary me-2">
