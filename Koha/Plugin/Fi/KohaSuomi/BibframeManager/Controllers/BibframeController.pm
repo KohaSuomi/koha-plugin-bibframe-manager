@@ -388,6 +388,61 @@ sub store_export {
     };
 }
 
+=head2 store_edited
+
+POST /api/v1/contrib/kohasuomi/bibframe/store_edited
+
+Stores edited BIBFRAME triples (from the record builder) into the semantic store.
+
+=cut
+
+sub store_edited {
+    my $c = shift->openapi->valid_input or return;
+
+    return try {
+        my $body = $c->req->json;
+        my $biblio_id = $body->{biblio_id};
+        my $triples   = $body->{triples};
+
+        my $has_biblio = defined $biblio_id && $biblio_id =~ /^\d+$/ && $biblio_id > 0;
+        $biblio_id = $has_biblio ? $biblio_id + 0 : undef;
+
+        unless ( ref($triples) eq 'ARRAY' && @$triples ) {
+            return $c->render(
+                status  => 400,
+                openapi => { error => 'triples are required' }
+            );
+        }
+
+        my $store = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore->new();
+        my $result = $store->store_bibframe_rdf(
+            $triples,
+            biblio_id        => $biblio_id,
+            source_format    => 'bibframe',
+            replace          => $has_biblio ? 1 : 0,
+            record_base_uri  => $has_biblio ? "http://urn.fi/URN:NBN:fi:bib:$biblio_id" : "http://urn.fi/URN:NBN:fi:bib:new",
+        );
+
+        return $c->render(
+            status  => 200,
+            openapi => _defined_response( {
+                biblio_id          => $biblio_id + 0,
+                resources_stored    => $result->{resources_stored},
+                properties_stored   => $result->{properties_stored},
+                links_stored        => $result->{links_stored},
+                message            => 'Edited record stored successfully',
+            } )
+        );
+
+    } catch {
+        warn "Bibframe store_edited error: $_";
+        return $c->render(
+            status  => 500,
+            openapi => { error => "Internal server error: $_" }
+        );
+    };
+}
+
 =head2 summary
 
 GET /api/v1/contrib/kohasuomi/bibframe/summary

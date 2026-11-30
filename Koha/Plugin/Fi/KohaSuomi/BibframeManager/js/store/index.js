@@ -252,11 +252,8 @@ export const useBibframeStore = defineStore('bibframe', {
 
         async saveEditedToDatabase() {
             this.error = null;
-            const biblionumber = String(this.recordId || '');
-            if (!/^\\d+$/.test(biblionumber)) {
-                this.error = 'Load a numeric biblionumber before saving to the database';
-                return false;
-            }
+            const recordId = String(this.recordId || '').trim();
+            const biblioId = /^\\d+$/.test(recordId) ? Number(recordId) : null;
 
             this.isSaving = true;
             try {
@@ -266,7 +263,7 @@ export const useBibframeStore = defineStore('bibframe', {
                 }
 
                 const { storeEditedRecord } = usePluginApi();
-                const result = await storeEditedRecord(Number(biblionumber), this.allTriples);
+                const result = await storeEditedRecord(biblioId, this.allTriples);
                 this.success = result.message || 'Edited record saved to the database';
                 return true;
             } catch (err) {
@@ -382,8 +379,7 @@ export const useBibframeStore = defineStore('bibframe', {
             }
             
             if (!this.recordId) {
-                this.error = 'Please provide a Record ID';
-                return;
+                this.recordId = 'new-' + Date.now();
             }
             
             // Generate triples from entities
