@@ -149,6 +149,12 @@ sub search {
         }
     }
 
+    if ( ( $cgi->param('format') // '' ) eq 'json' ) {
+        print $cgi->header( -type => 'application/json', -charset => 'utf-8' );
+        print JSON->new->utf8->encode( { q => $q, results => $results } );
+        return;
+    }
+
     my $template = $self->get_template( { file => 'search.tt' } );
     $template->param(
         q       => $q,

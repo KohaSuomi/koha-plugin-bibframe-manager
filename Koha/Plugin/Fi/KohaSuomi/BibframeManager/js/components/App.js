@@ -7,6 +7,7 @@ import EntityNode from './EntityNode.js';
 import OutputViewer from './OutputViewer.js';
 import SearchRecords from './SearchRecords.js';
 import MatchCandidates from './MatchCandidates.js';
+import SearchIndex from './SearchIndex.js';
 
 export default {
     name: 'BibframeApp',
@@ -15,7 +16,8 @@ export default {
         EntityNode,
         OutputViewer,
         SearchRecords,
-        MatchCandidates
+        MatchCandidates,
+        SearchIndex
     },
     setup() {
         const store = useBibframeStore();
@@ -45,6 +47,12 @@ export default {
                     <button class="nav-link" :class="{ active: activeTab === 'candidates' }"
                             @click="activeTab = 'candidates'">
                         <i class="fas fa-object-group"></i> Work match candidates
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link" :class="{ active: activeTab === 'search' }"
+                            @click="activeTab = 'search'">
+                        <i class="fas fa-search"></i> Search index
                     </button>
                 </li>
             </ul>
@@ -155,6 +163,12 @@ export default {
                 <h2><i class="fas fa-object-group"></i> Work match candidates</h2>
                 <p class="text-muted">Review clustered Work pairs: auto-accepted and pending human review.</p>
                 <MatchCandidates />
+            </div>
+
+            <div v-if="activeTab === 'search'">
+                <h2><i class="fas fa-search"></i> Search index</h2>
+                <p class="text-muted">Search the Elasticsearch index built from the semantic store.</p>
+                <SearchIndex />
             </div>
         </div>
     `
