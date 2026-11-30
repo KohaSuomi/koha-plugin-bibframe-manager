@@ -14,14 +14,16 @@ export default {
         const rdfBiblio = ref(null);
         const detail = ref(null);
         const triples = ref([]);
+        const componentParts = ref([]);
 
-        const viewRdf = async (biblioId) => {
+        const viewRdf = async (biblioId, parts = []) => {
             rdfBiblio.value = biblioId;
             rdfModal.value = true;
             rdfLoading.value = true;
             rdfContent.value = '';
             detail.value = null;
             triples.value = [];
+            componentParts.value = parts || [];
             try {
                 const [summaryRes, storeRes] = await Promise.all([
                     fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + biblioId),
@@ -79,7 +81,7 @@ export default {
             }
         };
 
-        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, parseIdentifiers };
+        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers };
     },
     template: `
     <div class="search-index">
@@ -145,7 +147,7 @@ export default {
                             <button type="button" class="btn btn-sm btn-outline-primary" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-info ms-2" @click="viewRdf(r.source.biblio_id)">
+                            <button type="button" class="btn btn-sm btn-outline-info ms-2" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">
                                 <i class="fas fa-project-diagram"></i> View linked data
                             </button>
                         </div>
@@ -201,6 +203,18 @@ export default {
                                     <p v-if="inst.uri" class="mb-0"><small class="text-muted">{{ inst.uri }}</small></p>
                                 </div>
                             </div>
+                        </div>
+
+                        <div v-if="componentParts && componentParts.length" class="mt-3">
+                            <h6>Component parts ({{ componentParts.length }})</h6>
+                            <ul class="mb-0">
+                                <li v-for="(cp, i) in componentParts" :key="i">
+                                    {{ cp.component_title || cp.host_title || 'Part' }}
+                                    <span v-if="cp.host_title && cp.component_title"> (host: {{ cp.host_title }})</span>
+                                    <span v-if="cp.host_issn"> — ISSN {{ cp.host_issn }}</span>
+                                    <span v-if="cp.volume"> — {{ cp.volume }}</span>
+                                </li>
+                            </ul>
                         </div>
 
                         <div v-if="triples && triples.length" class="mt-3">
