@@ -19,14 +19,36 @@ export default {
             rdfLoading.value = true;
             rdfContent.value = '';
             try {
-                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ method: 'biblio_id', biblio_id: biblioId, format: 'turtle', standard: 'bibframe2' })
-                });
+                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + biblioId);
                 if (!res.ok) throw new Error('Failed to load linked data');
                 const data = await res.json();
-                rdfContent.value = data.formatted || '';
+                const lines = [];
+                const w = data.work || {};
+                lines.push('WORK');
+                if (w.title) lines.push('  Title: ' + w.title);
+                if (w.original_title) lines.push('  Original title: ' + w.original_title);
+                if (w.language) lines.push('  Language: ' + w.language);
+                if (w.work_type) lines.push('  Work type: ' + w.work_type);
+                if (w.uri) lines.push('  URI: ' + w.uri);
+                if (w.subjects && w.subjects.length) lines.push('  Subjects: ' + w.subjects.map(s => s.term).join(', '));
+                lines.push('');
+                lines.push('AGENTS');
+                (data.agents || []).forEach(a => {
+                    lines.push('  ' + (a.name || '') + (a.role ? ' (' + a.role + ')' : ''));
+                });
+                lines.push('');
+                lines.push('INSTANCES');
+                (data.instances || []).forEach(inst => {
+                    lines.push('  Publisher: ' + (inst.publisher_name || ''));
+                    lines.push('  Place: ' + (inst.publication_place || ''));
+                    lines.push('  Date: ' + (inst.publication_date || ''));
+                    if (inst.identifiers && inst.identifiers.length) {
+                        lines.push('  Identifiers: ' + inst.identifiers.map(i => i.value).join(', '));
+                    }
+                    if (inst.uri) lines.push('  URI: ' + inst.uri);
+                    lines.push('');
+                });
+                rdfContent.value = lines.join('\\n');
             } catch (e) {
                 rdfContent.value = 'Error: ' + e.message;
             } finally {
@@ -141,7 +163,7 @@ export default {
             <div class="modal-dialog modal-lg modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title">Linked data — biblio {{ rdfBiblio }}</h5>
+                        <h5 class="modal-title">Record details — biblio {{ rdfBiblio }}</h5>
                         <button type="button" class="btn-close" @click="closeRdf"></button>
                     </div>
                     <div class="modal-body">

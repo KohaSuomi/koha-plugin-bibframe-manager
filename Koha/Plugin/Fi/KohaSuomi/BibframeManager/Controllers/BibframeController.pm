@@ -622,7 +622,22 @@ sub match_candidates {
 # omitted rather than returned as undef.
 sub _defined_response {
     my ($hash) = @_;
-    return { map { $_ => $hash->{$_} } grep { defined $hash->{$_} } keys %$hash };
+    return { map { $_ => _clean_value($hash->{$_}) } grep { defined $hash->{$_} } keys %$hash };
+}
+
+sub _clean_value {
+    my ($value) = @_;
+    if (ref($value) eq 'HASH') {
+        return _defined_response($value);
+    }
+    if (ref($value) eq 'ARRAY') {
+        my @cleaned;
+        for my $item (@$value) {
+            push @cleaned, (ref($item) ? _clean_value($item) : $item) if defined $item;
+        }
+        return \@cleaned;
+    }
+    return $value;
 }
 
 1;
