@@ -12,43 +12,18 @@ export default {
         const rdfLoading = ref(false);
         const rdfContent = ref('');
         const rdfBiblio = ref(null);
+        const detail = ref(null);
 
         const viewRdf = async (biblioId) => {
             rdfBiblio.value = biblioId;
             rdfModal.value = true;
             rdfLoading.value = true;
             rdfContent.value = '';
+            detail.value = null;
             try {
                 const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + biblioId);
                 if (!res.ok) throw new Error('Failed to load linked data');
-                const data = await res.json();
-                const lines = [];
-                const w = data.work || {};
-                lines.push('WORK');
-                if (w.title) lines.push('  Title: ' + w.title);
-                if (w.original_title) lines.push('  Original title: ' + w.original_title);
-                if (w.language) lines.push('  Language: ' + w.language);
-                if (w.work_type) lines.push('  Work type: ' + w.work_type);
-                if (w.uri) lines.push('  URI: ' + w.uri);
-                if (w.subjects && w.subjects.length) lines.push('  Subjects: ' + w.subjects.map(s => s.term).join(', '));
-                lines.push('');
-                lines.push('AGENTS');
-                (data.agents || []).forEach(a => {
-                    lines.push('  ' + (a.name || '') + (a.role ? ' (' + a.role + ')' : ''));
-                });
-                lines.push('');
-                lines.push('INSTANCES');
-                (data.instances || []).forEach(inst => {
-                    lines.push('  Publisher: ' + (inst.publisher_name || ''));
-                    lines.push('  Place: ' + (inst.publication_place || ''));
-                    lines.push('  Date: ' + (inst.publication_date || ''));
-                    if (inst.identifiers && inst.identifiers.length) {
-                        lines.push('  Identifiers: ' + inst.identifiers.map(i => i.value).join(', '));
-                    }
-                    if (inst.uri) lines.push('  URI: ' + inst.uri);
-                    lines.push('');
-                });
-                rdfContent.value = lines.join('\\n');
+                detail.value = await res.json();
             } catch (e) {
                 rdfContent.value = 'Error: ' + e.message;
             } finally {
@@ -81,7 +56,17 @@ export default {
             emit('edit', biblioId);
         };
 
-        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio };
+        const parseIdentifiers = (value) => {
+            if (!value) return '';
+            try {
+                const arr = JSON.parse(value);
+                return arr.map(x => x.value).filter(Boolean).join(', ');
+            } catch (e) {
+                return value;
+            }
+        };
+
+        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, parseIdentifiers };
     },
     template: `
     <div class="search-index">
@@ -170,7 +155,40 @@ export default {
                         <div v-if="rdfLoading" class="text-center py-4">
                             <i class="fas fa-spinner fa-spin"></i> Loading...
                         </div>
-                        <pre v-else class="mb-0" style="white-space: pre-wrap;">{{ rdfContent }}</pre>
+                        <div v-else-if="rdfContent" class="alert alert-danger">{{ rdfContent }}</div>
+                        <div v-else-if="detail">
+                            <h5>{{ (detail.work && detail.work.title) || 'Untitled' }}</h5>
+                            <p v-if="detail.work && detail.work.original_title" class="mb-1"><strong>Original title:</strong> {{ detail.work.original_title }}</p>
+                            <p v-if="detail.work && detail.work.language" class="mb-1"><strong>Language:</strong> {{ detail.work.language.replace('http://id.loc.gov/vocabulary/languages/', '').replace('http://id.loc.gov/vocabulary/lan', '') || detail.work.language }}</p>
+                            <p v-if="detail.work && detail.work.work_type" class="mb-1"><strong>Work type:</strong> {{ detail.work.work_type }}</p>
+                            <p v-if="detail.work && detail.work.subjects && detail.work.subjects.length" class="mb-1"><strong>Subjects:</strong> {{ detail.work.subjects.map(s => s.term).join(', ') }}</p>
+                            <p v-if="detail.work && detail.work.uri" class="mb-1"><small class="text-muted">{{ detail.work.uri }}</small></p>
+
+                            <div v-if="detail.agents && detail.agents.length" class="mt-3">
+                                <h6>Agents</h6>
+                                <ul class="mb-0">
+                                    <li v-for="a in detail.agents" :key="a.id || a.name">
+                                        {{ a.name }}<span v-if="a.role"> ({{ a.role }})</span>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div v-if="detail.instances && detail.instances.length" class="mt-3">
+                                <h6>Instances</h6>
+                                <div v-for="(inst, i) in detail.instances" :key="i" class="border rounded p-2 mb-2">
+                                    <p v-if="inst.publisher_name" class="mb-1"><strong>Publisher:</strong> {{ inst.publisher_name }}</p>
+                                    <p v-if="inst.publication_place" class="mb-1"><strong>Place:</strong> {{ inst.publication_place }}</p>
+                                    <p v-if="inst.publication_date" class="mb-1"><strong>Date:</strong> {{ inst.publication_date }}</p>
+                                    <p v-if="inst.identifiers && inst.identifiers.length" class="mb-1">
+                                        <strong>Identifiers:</strong>
+                                        <span v-for="(id, j) in inst.identifiers" :key="j">
+                                            {{ parseIdentifiers(id.value) }}<span v-if="j < inst.identifiers.length - 1">, </span>
+                                        </span>
+                                    </p>
+                                    <p v-if="inst.uri" class="mb-0"><small class="text-muted">{{ inst.uri }}</small></p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" @click="closeRdf">Close</button>
