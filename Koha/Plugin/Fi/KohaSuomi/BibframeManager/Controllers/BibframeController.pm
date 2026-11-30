@@ -8,6 +8,7 @@ use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BibframeGenerator;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BFFIGenerator;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BFFIProjector;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryReader;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore;
 use C4::Context;
 use JSON;
@@ -427,6 +428,48 @@ sub summary {
         warn "Bibframe summary read error: $_";
         return $c->render(
             status => 500,
+            openapi => { error => "Internal server error: $_" }
+        );
+    };
+}
+
+=head2 search_index
+
+GET /api/v1/contrib/kohasuomi/bibframe/search
+
+Searches the Elasticsearch index.
+
+=cut
+
+sub search_index {
+    my $c = shift->openapi->valid_input or return;
+
+    return try {
+        my $q    = $c->param('q');
+        my $size = $c->param('size') || 20;
+
+        unless ( defined $q && $q =~ /\\S/ ) {
+            return $c->render(
+                status  => 400,
+                openapi => { error => 'q is required' }
+            );
+        }
+
+        my $si      = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
+        my $results = $si->search( $q, $size );
+
+        return $c->render(
+            status  => 200,
+            openapi => _defined_response( {
+                q       => $q,
+                results => $results,
+            } )
+        );
+
+    } catch {
+        warn "Bibframe search error: $_";
+        return $c->render(
+            status  => 500,
             openapi => { error => "Internal server error: $_" }
         );
     };

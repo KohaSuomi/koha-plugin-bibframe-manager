@@ -408,3 +408,57 @@
               description: Error message
 
 
+
+/bibframe/search:
+  get:
+    x-mojo-to: "Fi::KohaSuomi::BibframeManager::Controllers::BibframeController#search_index"
+    operationId: searchIndex
+    x-koha-authorization:
+      permissions:
+        plugins: tool
+    tags:
+      - bibframe
+    summary: Search the Elasticsearch index
+    description: Runs a multi-match search over the plugin's Elasticsearch index
+    produces:
+      - application/json
+    parameters:
+      - name: q
+        in: query
+        description: Search query
+        required: true
+        type: string
+      - name: size
+        in: query
+        description: Maximum number of results
+        required: false
+        type: integer
+        default: 20
+    responses:
+      200:
+        description: Search results
+        schema:
+          type: object
+          properties:
+            q:
+              type: string
+            results:
+              type: array
+              items:
+                type: object
+      400:
+        description: Bad request - q required
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message
+      500:
+        description: Internal server error
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message

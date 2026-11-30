@@ -13,8 +13,7 @@ export default {
             loading.value = true;
             error.value = null;
             try {
-                const url = '/cgi-bin/koha/plugins/run.pl?class=Koha::Plugin::Fi::KohaSuomi::BibframeManager&method=search&format=json&q=' + encodeURIComponent(query.value);
-                const res = await fetch(url);
+                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/search?q=' + encodeURIComponent(query.value));
                 if (!res.ok) throw new Error('Search failed');
                 const data = await res.json();
                 results.value = data.results || [];
