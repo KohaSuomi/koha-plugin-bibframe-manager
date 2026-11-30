@@ -810,7 +810,9 @@ sub _work_data {
         "SELECT ws.*, r.uri AS resource_uri, r.label AS resource_label
          FROM record_work_summary ws
          JOIN record_resources r ON r.id = ws.resource_id
-         WHERE ws.biblio_id = ? LIMIT 1"
+         WHERE ws.biblio_id = ?
+         ORDER BY (r.uri LIKE '%#Work773%') ASC, ws.id ASC
+         LIMIT 1"
     );
     $sth->execute($biblio_id);
     my $row = $sth->fetchrow_hashref();
