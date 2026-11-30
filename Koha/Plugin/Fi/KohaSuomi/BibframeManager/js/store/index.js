@@ -28,11 +28,12 @@ export const useBibframeStore = defineStore('bibframe', {
     }),
     
     getters: {
-        // Entity-level ladder for the currently selected standard
+        // Entity-level ladder for the currently selected standard.
+        // Items are managed in Koha's items table and are not edited here.
         entityLadder: (state) => {
             return state.standard === 'bibframe2'
-                ? ['work', 'instance', 'item']
-                : ['work', 'expression', 'manifestation', 'item'];
+                ? ['work', 'instance']
+                : ['work', 'expression', 'manifestation'];
         },
         
         getPropertySuggestions: (state) => (entityType) => {
@@ -72,8 +73,8 @@ export const useBibframeStore = defineStore('bibframe', {
         // stays balanced rather than clustering under the first parent.
         getEntityHierarchy: (state) => {
             const ladder = state.standard === 'bibframe2'
-                ? ['work', 'instance', 'item']
-                : ['work', 'expression', 'manifestation', 'item'];
+                ? ['work', 'instance']
+                : ['work', 'expression', 'manifestation'];
             const byType = {};
             ladder.forEach(t => { byType[t] = []; });
             state.entities.forEach((entity, index) => {
@@ -301,7 +302,7 @@ export const useBibframeStore = defineStore('bibframe', {
                 if (!m) return null;
                 const name = m[1] || m[2];
                 const type = String(name).toLowerCase();
-                return ['work', 'expression', 'manifestation', 'instance', 'item'].includes(type) ? type : null;
+                return ['work', 'expression', 'manifestation', 'instance'].includes(type) ? type : null;
             };
             
             // Create entities from grouped triples
@@ -347,6 +348,11 @@ export const useBibframeStore = defineStore('bibframe', {
                     if (isTypePredicate(triple.predicate)) return;
 
                     const predicate = abbreviatePredicate(triple.predicate);
+
+                    // Items are managed in Koha's items table, not edited here.
+                    const predicateName = String(predicate).split(/[:#\/]/).pop();
+                    if (predicateName === 'hasItem' || predicateName === 'itemOf') return;
+
                     let suggestion = suggestions.find(s => s.value === predicate);
 
                     // Classify by the suggestion's declared type when known, so the

@@ -13,8 +13,8 @@ export default {
     computed: {
         entityTypes() {
             return this.store.standard === 'bibframe2'
-                ? ['work', 'instance', 'item']
-                : ['work', 'expression', 'manifestation', 'item'];
+                ? ['work', 'instance']
+                : ['work', 'expression', 'manifestation'];
         }
     },
     template: `

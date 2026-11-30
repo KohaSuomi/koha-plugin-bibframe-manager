@@ -47,14 +47,14 @@ export default {
         },
         childLabel() {
             const labels = this.store.standard === 'bibframe2'
-                ? { work: 'Instances', instance: 'Items', item: null }
-                : { work: 'Expressions', expression: 'Manifestations', manifestation: 'Items', item: null };
+                ? { work: 'Instances', instance: null }
+                : { work: 'Expressions', expression: 'Manifestations', manifestation: null };
             return labels[this.entity.type];
         },
         childType() {
             const types = this.store.standard === 'bibframe2'
-                ? { work: 'instance', instance: 'item', item: null }
-                : { work: 'expression', expression: 'manifestation', manifestation: 'item', item: null };
+                ? { work: 'instance', instance: null }
+                : { work: 'expression', expression: 'manifestation', manifestation: null };
             return types[this.entity.type];
         },
         canAddChild() {
