@@ -10,15 +10,9 @@
         var tabBar = container.querySelector('ul.nav.nav-tabs, ul.nav-tabs');
         if (!tabContent || !tabBar) return;
 
-        // Make the Bibframe tab the active one instead of the catalogue tab
-        var catPanel = document.getElementById('catalog_search_panel');
-        if (catPanel) catPanel.classList.remove('show', 'active');
-        var catTab = document.getElementById('catalog_search-tab');
-        if (catTab) catTab.classList.remove('active');
-
         var panel = document.createElement('div');
         panel.id = 'bibframe_search_panel';
-        panel.className = 'tab-pane show active';
+        panel.className = 'tab-pane';
         panel.setAttribute('role', 'tabpanel');
         panel.setAttribute('aria-labelledby', 'bibframe_search-tab');
         panel.tabIndex = 0;
@@ -70,7 +64,7 @@
         li.className = 'nav-item';
         li.setAttribute('role', 'presentation');
         var a = document.createElement('a');
-        a.className = 'nav-link active';
+        a.className = 'nav-link';
         a.href = '#bibframe_search_panel';
         a.id = 'bibframe_search-tab';
         a.setAttribute('data-tabname', 'bibframe_search');
