@@ -95,8 +95,8 @@ export default {
     <div class="search-index">
         <form @submit.prevent="search" class="mb-3">
             <div class="input-group">
-                <input v-model="query" type="text" class="form-control" placeholder="Search title, subject, agent..." :disabled="loading" />
-                <button type="submit" class="btn btn-primary" :disabled="loading">
+                <input v-model="query" type="text" class="form-control form-control-lg" placeholder="Search title, subject, agent..." :disabled="loading" />
+                <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">
                     <i class="fas" :class="loading ? 'fa-spinner fa-spin' : 'fa-search'"></i>
                     {{ loading ? 'Searching...' : 'Search' }}
                 </button>
@@ -106,7 +106,7 @@ export default {
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
         <div class="list-group">
-            <div v-for="r in results" :key="r.id" class="list-group-item">
+            <div v-for="r in results" :key="r.id" class="list-group-item mb-2">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <strong>
