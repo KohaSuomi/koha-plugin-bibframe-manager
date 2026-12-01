@@ -149,14 +149,10 @@ export default {
                     </div>
                     <div class="text-end">
                         <div>
-                            <a :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id"
-                               target="_blank" class="btn btn-sm btn-outline-secondary me-2">
-                                <i class="fas fa-eye"></i> View record
-                            </a>
-                            <button type="button" class="btn btn-sm btn-outline-primary" @click="editRecord(r.source.biblio_id)">
+                            <button type="button" class="btn btn-sm btn-success" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-info ms-2" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">
+                            <button type="button" class="btn btn-sm btn-info ms-2" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">
                                 <i class="fas fa-project-diagram"></i> View linked data
                             </button>
                         </div>
