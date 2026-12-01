@@ -510,8 +510,16 @@ sub search_index {
             );
         }
 
+        my %filters = (
+            field      => $c->param('field'),
+            date_from  => $c->param('date_from'),
+            date_to    => $c->param('date_to'),
+            format     => $c->param('format'),
+            work_type  => $c->param('work_type'),
+            language   => $c->param('language'),
+        );
         my $si      = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
-        my $results = $si->search( $q, $size );
+        my $results = $si->search( $q, $size, %filters );
 
         return $c->render(
             status  => 200,

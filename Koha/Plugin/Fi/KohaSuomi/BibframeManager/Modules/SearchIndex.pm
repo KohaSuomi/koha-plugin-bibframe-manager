@@ -708,7 +708,7 @@ Runs a multi-match search over the index and returns an arrayref of hits
 =cut
 
 sub search {
-    my ( $self, $query, $size ) = @_;
+    my ( $self, $query, $size, %filters ) = @_;
 
     $size //= 20;
     return [] unless defined $query && $query =~ /\S/;
@@ -718,17 +718,46 @@ sub search {
     my $es    = $self->client();
     my $index = $self->_index();
 
+    # Build the query clause
+    my @must;
+    if ( defined $filters{field} && $filters{field} && $filters{field} ne 'all' ) {
+        push @must, { match => { $filters{field} => $query } };
+    }
+    else {
+        push @must, {
+            multi_match => {
+                query  => $query,
+                fields => [ 'work.label^3', 'component_part_titles^5', 'agent_names^2', 'subject_terms^2', '*' ],
+            },
+        };
+    }
+
+    my @filter;
+    if ( defined $filters{date_from} && $filters{date_from} =~ /\S/ ) {
+        push @filter, { range => { 'manifestation.date_sort' => { gte => $filters{date_from} } } };
+    }
+    if ( defined $filters{date_to} && $filters{date_to} =~ /\S/ ) {
+        push @filter, { range => { 'manifestation.date_sort' => { lte => $filters{date_to} } } };
+    }
+    if ( defined $filters{format} && $filters{format} =~ /\S/ ) {
+        push @filter, { term => { 'manifestation.formats' => $filters{format} } };
+    }
+    if ( defined $filters{work_type} && $filters{work_type} =~ /\S/ ) {
+        push @filter, { term => { 'work.type' => $filters{work_type} } };
+    }
+    if ( defined $filters{language} && $filters{language} =~ /\S/ ) {
+        push @filter, { term => { 'work.language' => $filters{language} } };
+    }
+
+    my $bool = { must => \@must };
+    $bool->{filter} = \@filter if @filter;
+
     my $res = eval {
         $es->search(
             index => $index,
             body  => {
-                query => {
-                    multi_match => {
-                        query  => $query,
-                        fields => [ 'work.label^3', 'component_part_titles^5', 'agent_names^2', 'subject_terms^2', '*' ],
-                    },
-                },
-                size => $size,
+                query => { bool => $bool },
+                size  => $size,
             },
         );
     };

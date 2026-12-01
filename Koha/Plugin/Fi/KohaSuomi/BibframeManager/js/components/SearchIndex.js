@@ -7,6 +7,12 @@ export default {
         const query = ref('');
         const results = ref([]);
         const loading = ref(false);
+        const field = ref('all');
+        const dateFrom = ref('');
+        const dateTo = ref('');
+        const format = ref('');
+        const workType = ref('');
+        const language = ref('');
         const error = ref(null);
         const rdfModal = ref(false);
         const rdfLoading = ref(false);
@@ -55,7 +61,15 @@ export default {
             loading.value = true;
             error.value = null;
             try {
-                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/search?q=' + encodeURIComponent(query.value));
+                const params = new URLSearchParams();
+                params.set('q', query.value);
+                if (field.value && field.value !== 'all') params.set('field', field.value);
+                if (dateFrom.value) params.set('date_from', dateFrom.value);
+                if (dateTo.value) params.set('date_to', dateTo.value);
+                if (format.value) params.set('format', format.value);
+                if (workType.value) params.set('work_type', workType.value);
+                if (language.value) params.set('language', language.value);
+                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/search?' + params.toString());
                 if (!res.ok) throw new Error('Search failed');
                 const data = await res.json();
                 results.value = data.results || [];
@@ -89,7 +103,7 @@ export default {
             }
         };
 
-        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers };
+        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, field, dateFrom, dateTo, format, workType, language };
     },
     template: `
     <div class="search-index">
@@ -102,6 +116,34 @@ export default {
                 </button>
             </div>
         </form>
+
+        <div class="row g-2 mb-3">
+            <div class="col-md-2">
+                <select v-model="field" class="form-select">
+                    <option value="all">All fields</option>
+                    <option value="work.label">Title</option>
+                    <option value="agent_names">Author/Agent</option>
+                    <option value="subject_terms">Subject</option>
+                    <option value="manifestation.publisher">Publisher</option>
+                    <option value="component_part_titles">Component part</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <input v-model="dateFrom" type="date" class="form-control" placeholder="From date" />
+            </div>
+            <div class="col-md-2">
+                <input v-model="dateTo" type="date" class="form-control" placeholder="To date" />
+            </div>
+            <div class="col-md-2">
+                <input v-model="format" type="text" class="form-control" placeholder="Format" />
+            </div>
+            <div class="col-md-2">
+                <input v-model="workType" type="text" class="form-control" placeholder="Work type" />
+            </div>
+            <div class="col-md-2">
+                <input v-model="language" type="text" class="form-control" placeholder="Language" />
+            </div>
+        </div>
 
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
