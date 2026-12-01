@@ -82,6 +82,13 @@
         li.appendChild(a);
         tabBar.appendChild(li);
 
+        // Ensure the Bibframe panel hides when another tab is selected
+        tabBar.addEventListener('click', function (e) {
+            var link = e.target.closest('a.nav-link');
+            if (!link || link === a) return;
+            panel.classList.remove('show', 'active');
+        });
+
     // Add a "Search Bibframe index" button to Koha's advanced search form
     if (window.location.pathname.indexOf('search.pl') !== -1) {
         var advForm = document.querySelector('form[action="search.pl"], form[action*="search.pl"]');
