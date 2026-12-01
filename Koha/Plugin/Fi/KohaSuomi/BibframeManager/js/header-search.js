@@ -76,6 +76,16 @@
         li.appendChild(a);
         tabBar.appendChild(li);
 
+        // If arriving with a search query, make the Bibframe tab active
+        if (new URLSearchParams(window.location.search).has('q')) {
+            var catPanel = document.getElementById('catalog_search_panel');
+            if (catPanel) catPanel.classList.remove('show', 'active');
+            var catTab = document.getElementById('catalog_search-tab');
+            if (catTab) catTab.classList.remove('active');
+            panel.classList.add('show', 'active');
+            a.classList.add('active');
+        }
+
         // Ensure the Bibframe panel hides when another tab is selected
         tabBar.addEventListener('click', function (e) {
             var link = e.target.closest('a.nav-link');
