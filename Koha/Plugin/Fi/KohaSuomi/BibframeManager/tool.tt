@@ -157,6 +157,14 @@
             margin-bottom: 15px;
             font-size: 14px;
         }
+    /* Zebra striping for search result rows */
+    .search-index .list-group-item:nth-child(even) {
+        background-color: #d9d9d9;
+    }
+    /* Slightly larger text for page content */
+    .main {
+        font-size: 1.15rem;
+    }
     </style>
 
 </head>
