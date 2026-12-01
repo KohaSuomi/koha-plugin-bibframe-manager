@@ -165,6 +165,15 @@ sub search {
     print $template->output();
 }
 
+## Inject a Bibframe search box into Koha's top-bar catalogue search on the
+## plugin's own pages, without modifying Koha core templates.
+sub intranet_js {
+    my ( $self, $args ) = @_;
+
+    my $pluginpath = $self->get_plugin_http_path();
+    return '<script src="'.$pluginpath.'/js/header-search.js"></script>';
+}
+
 ## API routes configuration
 sub api_routes {
     my ( $self, $args ) = @_;
