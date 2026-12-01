@@ -105,8 +105,8 @@ export default {
 
         <div v-if="error" class="alert alert-danger">{{ error }}</div>
 
-        <div class="list-group">
-            <div v-for="r in results" :key="r.id" class="list-group-item mb-2">
+        <div class="list-group mt-3">
+            <div v-for="r in results" :key="r.id" class="list-group-item">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
                         <strong>
