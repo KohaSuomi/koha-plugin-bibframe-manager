@@ -6,6 +6,8 @@ use utf8;
 use Try::Tiny;
 use JSON;
 use C4::Context;
+use MARC::Record;
+use MARC::File::XML (BinaryEncoding => 'utf8');
 
 =head1 NAME
 
@@ -66,6 +68,8 @@ sub sync_all {
 
         $count = $self->_sync_links();
 
+        $self->resolve_hosts();
+
         $dbh->commit();
     };
 
@@ -97,10 +101,14 @@ sub sync_for_resource {
         undef, $resource_id, $resource_id
     );
 
-    return $self->_sync_links_where(
+    my $count = $self->_sync_links_where(
         '(l.source_resource_id = ? OR l.target_resource_id = ?)',
         $resource_id, $resource_id
     );
+
+    $self->resolve_hosts();
+
+    return $count;
 }
 
 =head1 PRIVATE METHODS
@@ -212,6 +220,143 @@ sub _decode_props {
     return {} if $@ || ref($decoded) ne 'HASH';
 
     return $decoded;
+}
+
+=head2 resolve_hosts
+
+    my $host_biblionumbers = $sync->resolve_hosts();
+
+Resolves component-part host references to local bibliographic records when the
+host's control number (MARC 001) is referenced by a 773 $w in the component
+record. Updates C<host_resource_id> and C<host_control_number> in
+C<record_component_parts> and returns an arrayref of affected host
+biblionumbers.
+
+=cut
+
+sub resolve_hosts {
+    my ($self) = @_;
+
+    my $dbh = $self->dbh;
+
+    # Map a normalized control number (digits only) to a local biblio number.
+    my %host_by_cn;
+    my $host_sth = $dbh->prepare(
+        "SELECT biblionumber, metadata FROM biblio_metadata WHERE format = 'marcxml'"
+    );
+    $host_sth->execute();
+    while (my ($bn, $md) = $host_sth->fetchrow_array) {
+        my $rec = eval { MARC::Record::new_from_xml($md, 'UTF-8', 'MARC21') };
+        next unless $rec;
+        my $cn = '';
+        if (my $f001 = $rec->field('001')) {
+            $cn = $f001->data() // '';
+        }
+        $cn =~ s/^\s+|\s+$//g;
+        my $digits = $cn;
+        $digits =~ s/\D//g;
+        next unless $digits;
+        $host_by_cn{$digits} = $bn unless exists $host_by_cn{$digits};
+    }
+
+    # Distinct component biblios that have materialized component-part rows.
+    my $comp_sth = $dbh->prepare(
+        "SELECT DISTINCT r.biblio_id
+         FROM record_component_parts cp
+         JOIN record_resources r ON r.id = cp.component_resource_id
+         WHERE r.biblio_id IS NOT NULL"
+    );
+    $comp_sth->execute();
+    my @component_biblionumbers;
+    while (my ($bn) = $comp_sth->fetchrow_array) {
+        push @component_biblionumbers, $bn;
+    }
+
+    my @affected_hosts;
+    for my $comp_bn (@component_biblionumbers) {
+        my $md_sth = $dbh->prepare(
+            "SELECT metadata FROM biblio_metadata WHERE biblionumber = ? AND format = 'marcxml' LIMIT 1"
+        );
+        $md_sth->execute($comp_bn);
+        my ($md) = $md_sth->fetchrow_array;
+        next unless $md;
+        my $rec = eval { MARC::Record::new_from_xml($md, 'UTF-8', 'MARC21') };
+        next unless $rec;
+
+        # Collect resolved hosts from all 773 fields in this component record.
+        my @hosts;
+        for my $f773 ($rec->field('773')) {
+            my $w = $f773->subfield('w');
+            next unless defined $w && $w =~ /\S/;
+            my $digits = $w;
+            $digits =~ s/\D//g;
+            next unless $digits && exists $host_by_cn{$digits};
+            my $host_bn = $host_by_cn{$digits};
+
+            # Find the host biblio's primary Work resource.
+            my $work_sth = $dbh->prepare(
+                "SELECT id FROM record_resources
+                 WHERE biblio_id = ? AND resource_type = 'Work'
+                 ORDER BY (uri LIKE '%#Work773%') ASC, id ASC
+                 LIMIT 1"
+            );
+            $work_sth->execute($host_bn);
+            my ($work_id) = $work_sth->fetchrow_array;
+            next unless $work_id;
+
+            push @hosts, {
+                host_bn          => $host_bn,
+                work_id          => $work_id,
+                control_number   => $w,
+                host_title       => ($f773->subfield('t') // ''),
+            };
+        }
+        next unless @hosts;
+
+        if (scalar(@hosts) == 1) {
+            my $h = $hosts[0];
+            $dbh->do(
+                "UPDATE record_component_parts
+                 SET host_resource_id = ?, host_control_number = ?
+                 WHERE id IN (
+                     SELECT cp.id
+                     FROM record_component_parts cp
+                     JOIN record_resources r ON r.id = cp.component_resource_id
+                     WHERE r.biblio_id = ?
+                 )",
+                undef, $h->{work_id}, $h->{control_number}, $comp_bn
+            );
+            push @affected_hosts, $h->{host_bn};
+        } else {
+            # Multiple hosts: match by host title where possible.
+            my $rows = $dbh->selectall_arrayref(
+                "SELECT cp.id, cp.host_title
+                 FROM record_component_parts cp
+                 JOIN record_resources r ON r.id = cp.component_resource_id
+                 WHERE r.biblio_id = ?",
+                { Slice => {} }, $comp_bn
+            );
+            for my $row (@$rows) {
+                my ($matched) = grep {
+                    $row->{host_title}
+                    && $_->{host_title}
+                    && index($row->{host_title}, $_->{host_title}) >= 0
+                } @hosts;
+                $matched ||= $hosts[0];
+                $dbh->do(
+                    "UPDATE record_component_parts SET host_resource_id = ?, host_control_number = ? WHERE id = ?",
+                    undef, $matched->{work_id}, $matched->{control_number}, $row->{id}
+                );
+                push @affected_hosts, $matched->{host_bn};
+            }
+        }
+    }
+
+    # De-duplicate affected host biblionumbers.
+    my %seen;
+    @affected_hosts = grep { !$seen{$_}++ } @affected_hosts;
+
+    return \@affected_hosts;
 }
 
 1;

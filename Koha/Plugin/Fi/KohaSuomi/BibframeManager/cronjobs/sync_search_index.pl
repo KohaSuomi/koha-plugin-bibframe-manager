@@ -34,6 +34,7 @@ use Pod::Usage;
 use C4::Context;
 use Koha::Plugins;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::ComponentPartsSync;
 
 my $all;
 my $biblionumber_str;
@@ -63,6 +64,18 @@ my %search_args;
 $search_args{es_model} = $model if defined $model && length $model;
 
 my $search = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new(%search_args);
+
+# Resolve component-part host references before (re)indexing so host records
+# pick up their component parts.
+unless (defined $delete_one) {
+    my $parts_sync = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::ComponentPartsSync->new();
+    my $resolved = eval { $parts_sync->resolve_hosts() };
+    if ($@) {
+        warn "Component-part host resolution failed: $@\n";
+    } elsif ($resolved && @$resolved) {
+        say "Resolved component parts for " . scalar(@$resolved) . " host biblio(s)" if $verbose;
+    }
+}
 
 if (defined $delete_one) {
     $search->delete_document($delete_one);

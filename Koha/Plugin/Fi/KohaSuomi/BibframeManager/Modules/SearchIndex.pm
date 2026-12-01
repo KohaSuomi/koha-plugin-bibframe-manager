@@ -275,11 +275,17 @@ sub _mapping {
         component_parts => {
             type => 'nested',
             properties => {
-                host_title => { type => 'text' },
-                host_issn  => { type => 'keyword' },
-                volume     => { type => 'text' },
+                component_title      => { type => 'text' },
+                component_biblio_id => { type => 'long' },
+                host_title          => { type => 'text' },
+                host_biblio_id      => { type => 'long' },
+                host_issn           => { type => 'keyword' },
+                volume              => { type => 'text' },
             },
         },
+        component_part_titles => { type => 'text' },
+        agent_names           => { type => 'text' },
+        subject_terms         => { type => 'text' },
         suggest => {
             type => 'completion',
         },
@@ -344,8 +350,26 @@ sub build_document {
         manifestation   => $self->_manifestation_data($biblio_id),
         component_parts => $self->_component_parts_data($biblio_id),
     };
+    if ($doc->{component_parts} && @{$doc->{component_parts}}) {
+        $doc->{component_part_titles} = [
+            grep { defined && length } map { $_->{component_title} } @{$doc->{component_parts}}
+        ];
+    }
 
     $doc->{work}{subjects} = $self->_subjects_for_work($work->{resource_id});
+
+    # Flatten nested agent/subject data into top-level text fields so they are
+    # searchable via a plain multi_match (nested fields are not matched by '*').
+    if ($doc->{agents} && @{$doc->{agents}}) {
+        $doc->{agent_names} = [
+            grep { defined && length } map { $_->{name} } @{$doc->{agents}}
+        ];
+    }
+    if ($doc->{work}{subjects} && @{$doc->{work}{subjects}}) {
+        $doc->{subject_terms} = [
+            grep { defined && length } map { $_->{term} } @{$doc->{work}{subjects}}
+        ];
+    }
 
     # wemi-4: derive the Expression level at index time from stored LoC triples
     if ($model eq 'wemi-4') {
@@ -701,7 +725,7 @@ sub search {
                 query => {
                     multi_match => {
                         query  => $query,
-                        fields => [ '*' ],
+                        fields => [ 'work.label^3', 'component_part_titles^5', 'agent_names^2', 'subject_terms^2', '*' ],
                     },
                 },
                 size => $size,
@@ -980,12 +1004,21 @@ sub _component_parts_data {
     for my $doc_key (keys %$fields) {
         push @sel_cols, $fields->{$doc_key} . ' AS ' . $doc_key;
     }
+    # Carry the link's endpoint ids so we can tell whether the current
+    # biblio is the host (and thus avoid a redundant "(host: ...)" label).
+    push @sel_cols, 'cp.host_resource_id AS _host_resource_id';
+    push @sel_cols, 'cp.component_resource_id AS _component_resource_id';
+    # Expose the Koha biblio ids behind each side so the UI can link to
+    # catalogue/detail.pl for the component and/or host record.
+    push @sel_cols, 'r.biblio_id AS component_biblio_id';
+    push @sel_cols, 'h.biblio_id AS host_biblio_id';
     my $sel = join ', ', @sel_cols;
 
     my $sth = $self->dbh->prepare(
         "SELECT $sel
          FROM record_component_parts cp
          JOIN record_resources r ON r.id = cp.component_resource_id
+         LEFT JOIN record_resources h ON h.id = cp.host_resource_id
          WHERE cp.component_resource_id IN (
              SELECT id FROM record_resources WHERE biblio_id = ?
          )
@@ -996,12 +1029,33 @@ sub _component_parts_data {
     );
     $sth->execute($biblio_id, $biblio_id);
 
+    # Resource ids owned by this biblio (used to detect the host side).
+    my $rid_sth = $self->dbh->prepare(
+        "SELECT id FROM record_resources WHERE biblio_id = ?"
+    );
+    $rid_sth->execute($biblio_id);
+    my %owned;
+    while (my ($rid) = $rid_sth->fetchrow_array) {
+        $owned{$rid} = 1;
+    }
+
     my @parts;
     while (my $row = $sth->fetchrow_hashref()) {
         my %part;
         for my $doc_key (keys %$fields) {
             next unless defined $row->{$doc_key};
             $part{$doc_key} = $row->{$doc_key};
+        }
+        # Koha catalogue links for the component and host records.
+        $part{component_biblio_id} = $row->{component_biblio_id}
+            if defined $row->{component_biblio_id};
+        $part{host_biblio_id} = $row->{host_biblio_id}
+            if defined $row->{host_biblio_id};
+
+        # When this biblio is the host, the host title is the record itself,
+        # so drop it to avoid a redundant "(host: ...)" annotation.
+        if ($row->{_host_resource_id} && $owned{$row->{_host_resource_id}}) {
+            delete $part{host_title};
         }
         push @parts, \%part;
     }

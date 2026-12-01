@@ -101,7 +101,10 @@ export default {
             <div v-for="r in results" :key="r.id" class="list-group-item">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <strong>{{ r.source && r.source.work ? r.source.work.label : r.id }}</strong>
+                        <strong>
+                            <a v-if="r.source && r.source.biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id" target="_blank">{{ r.source && r.source.work ? r.source.work.label : r.id }}</a>
+                            <span v-else>{{ r.source && r.source.work ? r.source.work.label : r.id }}</span>
+                        </strong>
                         <div v-if="r.source && r.source.agents && r.source.agents.length">
                             <small class="text-muted">
                                 <i class="fas fa-user"></i>
@@ -126,9 +129,15 @@ export default {
                         </div>
                         <div v-if="r.source && r.source.component_parts && r.source.component_parts.length">
                             <small class="text-muted" v-for="(cp, i) in r.source.component_parts" :key="i">
-                                <i class="fas fa-puzzle-piece"></i>
-                                {{ cp.component_title || cp.host_title || '' }}
-                                <span v-if="cp.host_title && cp.component_title"> (host: {{ cp.host_title }})</span>
+                                <i class="fas fa-puzzle-piece"></i>&nbsp;
+                                <a v-if="cp.component_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.component_biblio_id" target="_blank">{{ cp.component_title || cp.host_title || '' }}</a>
+                                <span v-else>{{ cp.component_title || cp.host_title || '' }}</span>
+                                <span v-if="cp.host_title && cp.component_title">
+                                    (host:
+                                    <a v-if="cp.host_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.host_biblio_id" target="_blank">{{ cp.host_title }}</a>
+                                    <span v-else>{{ cp.host_title }}</span>
+                                    )
+                                </span>
                                 <span v-if="cp.host_issn"> (ISSN {{ cp.host_issn }})</span>
                                 <span v-if="cp.volume"> — {{ cp.volume }}</span>
                                 <br v-if="i < r.source.component_parts.length - 1" />
@@ -172,7 +181,10 @@ export default {
                         </div>
                         <div v-else-if="rdfContent" class="alert alert-danger">{{ rdfContent }}</div>
                         <div v-else-if="detail">
-                            <h5>{{ (detail.work && detail.work.title) || 'Untitled' }}</h5>
+                            <h5>
+                                <a v-if="rdfBiblio" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + rdfBiblio" target="_blank">{{ (detail.work && detail.work.title) || 'Untitled' }}</a>
+                                <span v-else>{{ (detail.work && detail.work.title) || 'Untitled' }}</span>
+                            </h5>
                             <p v-if="detail.work && detail.work.original_title" class="mb-1"><strong>Original title:</strong> {{ detail.work.original_title }}</p>
                             <p v-if="detail.work && detail.work.language" class="mb-1"><strong>Language:</strong> {{ detail.work.language.replace('http://id.loc.gov/vocabulary/languages/', '').replace('http://id.loc.gov/vocabulary/lan', '') || detail.work.language }}</p>
                             <p v-if="detail.work && detail.work.work_type" class="mb-1"><strong>Work type:</strong> {{ detail.work.work_type }}</p>
@@ -207,14 +219,20 @@ export default {
 
                         <div v-if="componentParts && componentParts.length" class="mt-3">
                             <h6>Component parts ({{ componentParts.length }})</h6>
-                            <ul class="mb-0">
+                            <ol class="mb-0">
                                 <li v-for="(cp, i) in componentParts" :key="i">
-                                    {{ cp.component_title || cp.host_title || 'Part' }}
-                                    <span v-if="cp.host_title && cp.component_title"> (host: {{ cp.host_title }})</span>
+                                    <a v-if="cp.component_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.component_biblio_id" target="_blank">{{ cp.component_title || cp.host_title || 'Part' }}</a>
+                                    <span v-else>{{ cp.component_title || cp.host_title || 'Part' }}</span>
+                                    <span v-if="cp.host_title && cp.component_title">
+                                        (host:
+                                        <a v-if="cp.host_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.host_biblio_id" target="_blank">{{ cp.host_title }}</a>
+                                        <span v-else>{{ cp.host_title }}</span>
+                                        )
+                                    </span>
                                     <span v-if="cp.host_issn"> — ISSN {{ cp.host_issn }}</span>
                                     <span v-if="cp.volume"> — {{ cp.volume }}</span>
                                 </li>
-                            </ul>
+                            </ol>
                         </div>
 
                         <div v-if="triples && triples.length" class="mt-3">

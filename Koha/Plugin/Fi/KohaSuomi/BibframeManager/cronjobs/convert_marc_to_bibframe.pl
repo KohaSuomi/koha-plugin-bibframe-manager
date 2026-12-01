@@ -28,6 +28,7 @@ use Koha::Biblios;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Database;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::ComponentPartsSync;
 use XML::LibXML;
 use Encode qw(encode_utf8);
 use File::Temp qw(tempfile);
@@ -384,6 +385,17 @@ sub convert_and_store_records {
             warn "Error storing biblionumber $biblionumber: $@\n";
             $errors++;
         }
+    }
+
+    # Resolve component-part host references to local host biblios (DB update).
+    # Rebuilding the search index for the affected hosts is left to
+    # sync_search_index.pl so conversion stays focused on storage.
+    my $parts_sync = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::ComponentPartsSync->new();
+    my $affected_hosts = eval { $parts_sync->resolve_hosts() };
+    if ($@) {
+        warn "Component-part host resolution failed: $@\n";
+    } elsif ($affected_hosts && @$affected_hosts) {
+        say "Resolved component parts for " . scalar(@$affected_hosts) . " host biblio(s)" if $verbose;
     }
 
     say "=" x 60;
