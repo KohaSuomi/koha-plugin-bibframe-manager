@@ -222,7 +222,9 @@ export default {
             return label;
         };
 
-        return { query, results, facets, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, itemStatusLabel, isItemsExpanded, toggleItems, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, hideHistory, pickSearch };
+        const isUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim());
+
+        return { query, results, facets, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, itemStatusLabel, isItemsExpanded, toggleItems, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, hideHistory, pickSearch, isUrl };
     },
     template: `
     <div class="search-index">
@@ -419,10 +421,10 @@ export default {
 
         <!-- Linked data modal -->
         <div v-if="rdfModal" class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
-            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered bibframe-record-modal">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title">Record details — biblio {{ rdfBiblio }}</h5>
+                        <h4 class="modal-title">Record details — biblio {{ rdfBiblio }}</h4>
                         <button type="button" class="btn-close" @click="closeRdf"></button>
                     </div>
                     <div class="modal-body">
@@ -431,15 +433,15 @@ export default {
                         </div>
                         <div v-else-if="rdfContent" class="alert alert-danger">{{ rdfContent }}</div>
                         <div v-else-if="detail">
-                            <h5>
+                            <h3>
                                 <a v-if="rdfBiblio" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + rdfBiblio" target="_blank">{{ (detail.work && detail.work.title) || 'Untitled' }}</a>
                                 <span v-else>{{ (detail.work && detail.work.title) || 'Untitled' }}</span>
-                            </h5>
+                            </h3>
                             <p v-if="detail.work && detail.work.original_title" class="mb-1"><strong>Original title:</strong> {{ detail.work.original_title }}</p>
                             <p v-if="detail.work && detail.work.language" class="mb-1"><strong>Language:</strong> {{ detail.work.language.replace('http://id.loc.gov/vocabulary/languages/', '').replace('http://id.loc.gov/vocabulary/lan', '') || detail.work.language }}</p>
                             <p v-if="detail.work && detail.work.work_type" class="mb-1"><strong>Work type:</strong> {{ detail.work.work_type }}</p>
                             <p v-if="detail.work && detail.work.subjects && detail.work.subjects.length" class="mb-1"><strong>Subjects:</strong> {{ detail.work.subjects.map(s => s.term).join(', ') }}</p>
-                            <p v-if="detail.work && detail.work.uri" class="mb-1"><small class="text-muted">{{ detail.work.uri }}</small></p>
+                            <p v-if="detail.work && detail.work.uri" class="mb-1"><small class="text-muted"><a v-if="isUrl(detail.work.uri)" :href="detail.work.uri" target="_blank" rel="noopener">{{ detail.work.uri }}</a><span v-else>{{ detail.work.uri }}</span></small></p>
 
                             <div v-if="detail.agents && detail.agents.length" class="mt-3">
                                 <h6>Agents</h6>
@@ -462,7 +464,7 @@ export default {
                                             {{ parseIdentifiers(id.value) }}<span v-if="j < inst.identifiers.length - 1">, </span>
                                         </span>
                                     </p>
-                                    <p v-if="inst.uri" class="mb-0"><small class="text-muted">{{ inst.uri }}</small></p>
+                                    <p v-if="inst.uri" class="mb-0"><small class="text-muted"><a v-if="isUrl(inst.uri)" :href="inst.uri" target="_blank" rel="noopener">{{ inst.uri }}</a><span v-else>{{ inst.uri }}</span></small></p>
                                 </div>
                             </div>
                         </div>
@@ -494,9 +496,9 @@ export default {
                                     </thead>
                                     <tbody>
                                         <tr v-for="(t, i) in triples" :key="i">
-                                            <td><small>{{ t.subject }}</small></td>
-                                            <td><small>{{ t.predicate }}</small></td>
-                                            <td><small>{{ t.object }}</small></td>
+                                            <td><small><a v-if="isUrl(t.subject)" :href="t.subject" target="_blank" rel="noopener">{{ t.subject }}</a><span v-else>{{ t.subject }}</span></small></td>
+                                            <td><small><a v-if="isUrl(t.predicate)" :href="t.predicate" target="_blank" rel="noopener">{{ t.predicate }}</a><span v-else>{{ t.predicate }}</span></small></td>
+                                            <td><small><a v-if="isUrl(t.object)" :href="t.object" target="_blank" rel="noopener">{{ t.object }}</a><span v-else>{{ t.object }}</span></small></td>
                                         </tr>
                                     </tbody>
                                 </table>
