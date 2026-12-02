@@ -7,9 +7,18 @@
 #
 # Apache wiring (per instance), e.g. in the Koha vhost:
 #
-#   ScriptAlias /biblios/bibframe/ /var/lib/koha/<instance>/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl/
-#   <Directory /var/lib/koha/<instance>/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
+#   ScriptAlias /biblios/bibframe/ /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl/
+#   <Directory /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
 #       Options +ExecCGI
+#       Require all granted
+#   </Directory>
+#
+# If ScriptAlias is unavailable, use Alias + AddHandler instead:
+#
+#   Alias /biblios/bibframe /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl
+#   <Directory /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
+#       Options +ExecCGI
+#       AddHandler cgi-script .pl
 #       Require all granted
 #   </Directory>
 #
