@@ -380,7 +380,7 @@ export default {
                             </small>
                         </div>
                         <div v-if="r.source && ((r.source.items && r.source.items.length) || (r.source.item_availabilities && r.source.item_availabilities.length))" class="mt-2">
-                            <div class="fw-bold small mb-1" style="cursor: pointer;" @click="toggleItems(r)">
+                            <div class="fw-bold small mb-1" style="cursor: pointer;" tabindex="0" role="button" @click="toggleItems(r)" @keydown.enter.prevent="toggleItems(r)" @keydown.space.prevent="toggleItems(r)">
                                 <i class="fas me-1" :class="isItemsExpanded(r) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
                                 <i class="fas fa-barcode"></i> Items ({{ (r.source.items || r.source.item_availabilities || []).length }}): {{ (r.source.items || r.source.item_availabilities || []).filter(it => it.availability && it.availability.available).length }} available, {{ (r.source.items || r.source.item_availabilities || []).filter(it => !(it.availability && it.availability.available)).length }} unavailable
                             </div>
