@@ -532,6 +532,37 @@ sub search_index {
             $r->{source} = $src;
         }
 
+        # Enrich each result with its items and their availability statuses.
+        # koha-plugin-rest-di provides the item availability calculation, so
+        # prefer it when it is installed; degrade gracefully otherwise.
+        for my $r ( @{ $search_result->{results} || [] } ) {
+            my $src = $r->{source} || {};
+            my $bid = $src->{biblio_id};
+            next unless $bid;
+            next if exists $src->{items};
+            eval {
+                require Koha::Plugins;
+                require Koha::Biblios;
+                require Koha::Plugin::Fi::KohaSuomi::DI::Koha::Availability::Search;
+                my $biblio = Koha::Biblios->find($bid);
+                if ($biblio) {
+                    my $avail_obj = Koha::Plugin::Fi::KohaSuomi::DI::Koha::Availability::Search->new({});
+                    my $availability = $avail_obj->biblio( { biblio => $biblio } );
+                    $availability = $availability->in_opac( {} );
+                    my $api = $availability->to_api;
+                    $src->{items}              = $api->{item_availabilities};
+                    $src->{item_availabilities} = $api->{item_availabilities};
+                    $src->{items_total}        = $api->{items_total};
+                    $src->{items_checked}      = $api->{items_checked};
+                    $src->{availability}       = $api->{availability};
+                }
+            };
+            if ($@) {
+                warn "Bibframe availability enrichment error: $@";
+            }
+            $r->{source} = $src;
+        }
+
         return $c->render(
             status  => 200,
             openapi => _defined_response( {

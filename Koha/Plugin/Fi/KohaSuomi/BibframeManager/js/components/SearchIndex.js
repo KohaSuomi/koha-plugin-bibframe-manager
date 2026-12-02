@@ -100,6 +100,7 @@ export default {
         const detail = ref(null);
         const triples = ref([]);
         const componentParts = ref([]);
+        const itemsExpanded = ref({});
 
         const viewRdf = async (biblioId, parts = []) => {
             rdfBiblio.value = biblioId;
@@ -186,7 +187,42 @@ export default {
             }
         };
 
-        return { query, results, facets, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, hideHistory, pickSearch };
+        const itemsKey = (r) => (r && (r.id || (r.source && r.source.biblio_id))) || '';
+
+        const isItemsExpanded = (r) => !!itemsExpanded.value[itemsKey(r)];
+
+        const toggleItems = (r) => {
+            const key = itemsKey(r);
+            itemsExpanded.value = { ...itemsExpanded.value, [key]: !itemsExpanded.value[key] };
+        };
+
+        const itemStatusLabel = (it) => {
+            const av = it && it.availability;
+            if (!av) return '';
+            if (av.available) return 'Available';
+            const un = av.unavailabilities || {};
+            const keys = Object.keys(un);
+            if (!keys.length) return 'Unavailable';
+            const key = keys[0];
+            const reason = String(key).split('::').pop();
+            const map = {
+                CheckedOut: 'Checked out',
+                Held: 'On hold',
+                Transfer: 'In transit',
+                Lost: 'Lost',
+                Damaged: 'Damaged',
+                NotForLoan: 'Not for loan',
+                Withdrawn: 'Withdrawn',
+                Restricted: 'Restricted',
+                Recalled: 'Recalled'
+            };
+            let label = map[reason] || reason;
+            const info = un[key] || {};
+            if (info.due_date) label += ' (due ' + String(info.due_date).substring(0, 10) + ')';
+            return label;
+        };
+
+        return { query, results, facets, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, itemStatusLabel, isItemsExpanded, toggleItems, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, hideHistory, pickSearch };
     },
     template: `
     <div class="search-index">
@@ -291,6 +327,10 @@ export default {
 
         <div v-if="error" class="alert alert-danger mt-3">{{ error }}</div>
 
+        <div v-if="loading" class="text-center mt-3">
+            <i class="fas fa-spinner fa-spin fa-2x"></i>
+        </div>
+
         <div class="list-group mt-3">
             <div v-for="r in results" :key="r.id" class="list-group-item">
                 <div class="d-flex justify-content-between align-items-start">
@@ -339,9 +379,26 @@ export default {
                                 <br v-if="i < r.source.component_parts.length - 1" />
                             </small>
                         </div>
-                        <div>
-                            <small class="text-muted">biblio_id: {{ r.source.biblio_id }}</small>
+                        <div v-if="r.source && ((r.source.items && r.source.items.length) || (r.source.item_availabilities && r.source.item_availabilities.length))" class="mt-2">
+                            <div class="fw-bold small mb-1" style="cursor: pointer;" @click="toggleItems(r)">
+                                <i class="fas me-1" :class="isItemsExpanded(r) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                                <i class="fas fa-barcode"></i> Items ({{ (r.source.items || r.source.item_availabilities || []).length }}): {{ (r.source.items || r.source.item_availabilities || []).filter(it => it.availability && it.availability.available).length }} available, {{ (r.source.items || r.source.item_availabilities || []).filter(it => !(it.availability && it.availability.available)).length }} unavailable
+                            </div>
+                            <div v-if="isItemsExpanded(r)" class="d-flex flex-column gap-1">
+                                <div v-for="(it, i) in (r.source.items || r.source.item_availabilities || [])" :key="i" class="d-flex align-items-center gap-2">
+                                    <i class="fas" :class="it.availability && it.availability.available ? 'fa-check-circle text-success' : 'fa-times-circle text-danger'" :title="itemStatusLabel(it)"></i>
+                                    <a :href="'/cgi-bin/koha/catalogue/moredetail.pl?biblionumber=' + r.source.biblio_id + '&itemnumber=' + it.item_id"
+                                       target="_blank">
+                                        {{ it.external_id || it.item_id }}
+                                    </a>
+                                    <small class="text-muted">{{ itemStatusLabel(it) }}</small>
+                                </div>
+                            </div>
                         </div>
+                        <div v-else-if="r.source && r.source.items_total === 0" class="mt-2">
+                            <small class="text-muted"><i class="fas fa-barcode"></i> No items</small>
+                        </div>
+
                         </div>
                     </div>
                     <div class="text-end">
