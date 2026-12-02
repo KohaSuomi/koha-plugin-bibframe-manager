@@ -403,6 +403,7 @@ sub store_edited {
         my $body = $c->req->json;
         my $biblio_id = $body->{biblio_id};
         my $triples   = $body->{triples};
+        my $base_uri  = $body->{base_uri};
 
         my $has_biblio = defined $biblio_id && $biblio_id =~ /^\d+$/ && $biblio_id > 0;
         $biblio_id = $has_biblio ? $biblio_id + 0 : undef;
@@ -414,13 +415,20 @@ sub store_edited {
             );
         }
 
+        my $default_base = $has_biblio
+            ? "http://urn.fi/URN:NBN:fi:bib:$biblio_id"
+            : "http://urn.fi/URN:NBN:fi:bib:new";
+        my $record_base_uri = (defined $base_uri && length $base_uri)
+            ? $base_uri
+            : $default_base;
+
         my $store = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore->new();
         my $result = $store->store_bibframe_rdf(
             $triples,
             biblio_id        => $biblio_id,
             source_format    => 'bibframe',
             replace          => $has_biblio ? 1 : 0,
-            record_base_uri  => $has_biblio ? "http://urn.fi/URN:NBN:fi:bib:$biblio_id" : "http://urn.fi/URN:NBN:fi:bib:new",
+            record_base_uri  => $record_base_uri,
         );
 
         return $c->render(

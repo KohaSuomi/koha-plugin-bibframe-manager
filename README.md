@@ -174,6 +174,13 @@ The plugin registers API routes under `/api/v1/contrib/kohasuomi`:
 
 The API schema is defined in `openapi.yaml`.
 
+## URI resolver
+
+Record URIs can be made resolvable by serving the bundled
+`resolver.pl` CGI behind the `/biblios/bibframe/` prefix on each Koha instance.
+See [docs/RESOLVER.md](docs/RESOLVER.md) for minting, Apache wiring and
+content negotiation.
+
 # Further documentation
 
 Additional design and analysis documentation lives in `docs/`:

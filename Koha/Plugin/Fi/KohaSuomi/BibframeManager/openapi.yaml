@@ -526,6 +526,9 @@
           properties:
             biblio_id:
               type: integer
+            base_uri:
+              type: string
+              description: "Base URI identifying resources local to this record (optional)"
             triples:
               type: array
               items:
