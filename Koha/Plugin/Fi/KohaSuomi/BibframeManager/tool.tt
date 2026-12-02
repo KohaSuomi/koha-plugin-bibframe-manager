@@ -165,6 +165,33 @@
     .main {
         font-size: 1.15rem;
     }
+    /* Record details modal: centered horizontally and vertically */
+    .bibframe-record-modal {
+        margin: 1.75rem auto;
+    }
+    @media (max-width: 767.98px) {
+        .bibframe-record-modal {
+            margin: 1.75rem auto;
+        }
+    }
+    /* Restore Bootstrap close-button styling inside alerts: Koha's
+       `.alert button` rule otherwise overrides the background/border
+       and the X icon disappears (close button looks weird). */
+    .alert-dismissible .btn-close {
+        background: transparent var(--bs-btn-close-bg) center / 1em auto no-repeat;
+        border: 0;
+        margin: 0;
+        opacity: var(--bs-btn-close-opacity, 0.5);
+        filter: var(--bs-btn-close-filter, none);
+    }
+    .alert-dismissible .btn-close:hover {
+        background-color: transparent;
+        opacity: var(--bs-btn-close-hover-opacity, 0.75);
+    }
+    .alert-dismissible .btn-close:focus {
+        opacity: var(--bs-btn-close-focus-opacity, 1);
+        box-shadow: var(--bs-btn-close-focus-shadow, none);
+    }
     </style>
 
 </head>

@@ -28,13 +28,13 @@ export default {
             <!-- Error Alert -->
             <div v-if="search.error" class="alert alert-danger alert-dismissible fade show py-2" role="alert">
                 <i class="fas fa-exclamation-triangle"></i> {{ search.error }}
-                <button type="button" class="btn-close" @click="search.clearError()"></button>
+                <button type="button" class="btn-close" @click="search.clearError()" aria-label="Close"></button>
             </div>
             
             <!-- Success Alert -->
             <div v-if="search.success" class="alert alert-success alert-dismissible fade show py-2" role="alert">
                 <i class="fas fa-check-circle"></i> {{ search.success }}
-                <button type="button" class="btn-close" @click="search.clearSuccess()"></button>
+                <button type="button" class="btn-close" @click="search.clearSuccess()" aria-label="Close"></button>
             </div>
             
             <form @submit.prevent="handleSearch" class="mb-2">
