@@ -1,18 +1,97 @@
-const { ref, onMounted } = Vue;
+const { ref, onMounted, computed } = Vue;
 
 export default {
     name: 'SearchIndex',
+    props: {
+        canEdit: {
+            type: Boolean,
+            default: false
+        }
+    },
     emits: ['edit'],
     setup(props, { emit }) {
         const query = ref('');
         const results = ref([]);
+        const facets = ref({});
         const loading = ref(false);
         const field = ref('all');
         const dateFrom = ref('');
         const dateTo = ref('');
-        const format = ref('');
-        const workType = ref('');
-        const language = ref('');
+        const format = ref([]);
+        const workType = ref([]);
+        const language = ref([]);
+        const sort = ref('relevance');
+
+        const clearFilters = () => {
+            field.value = 'all';
+            dateFrom.value = '';
+            dateTo.value = '';
+            format.value = [];
+            workType.value = [];
+            language.value = [];
+            sort.value = 'relevance';
+        };
+
+        const applyFilters = () => {
+            search();
+            if (window.bootstrap) {
+                const toggle = document.getElementById('bibframe-filter-toggle');
+                if (toggle) window.bootstrap.Dropdown.getOrCreateInstance(toggle).hide();
+            }
+        };
+
+        const searchHistory = ref([]);
+        try {
+            const stored = JSON.parse(localStorage.getItem('bibframe_search_history') || '[]');
+            searchHistory.value = Array.isArray(stored) ? stored : [];
+        } catch (e) {
+            searchHistory.value = [];
+        }
+
+        const showHistory = ref(false);
+
+        const rememberSearch = (term) => {
+            const value = term.trim();
+            if (!value) return;
+            searchHistory.value = [
+                value,
+                ...searchHistory.value.filter(q => q.toLowerCase() !== value.toLowerCase())
+            ].slice(0, 20);
+            localStorage.setItem('bibframe_search_history', JSON.stringify(searchHistory.value));
+        };
+
+        const matchingHistory = computed(() => {
+            const term = query.value.trim().toLowerCase();
+            if (!term) return [];
+            return searchHistory.value
+                .filter(q => q.toLowerCase().includes(term))
+                .slice(0, 8);
+        });
+
+        const onQueryInput = () => {
+            showHistory.value = query.value.trim().length > 0;
+        };
+
+        const hideHistory = () => {
+            showHistory.value = false;
+        };
+
+        const pickSearch = (term) => {
+            query.value = term;
+            showHistory.value = false;
+            search();
+        };
+
+        const activeFilterChips = computed(() => {
+            const chips = [];
+            if (field.value && field.value !== 'all') chips.push('Field: ' + field.value);
+            if (dateFrom.value) chips.push('From: ' + dateFrom.value);
+            if (dateTo.value) chips.push('To: ' + dateTo.value);
+            format.value.forEach(v => chips.push('Format: ' + v));
+            workType.value.forEach(v => chips.push('Type: ' + v));
+            language.value.forEach(v => chips.push('Lang: ' + v));
+            return chips;
+        });
         const error = ref(null);
         const rdfModal = ref(false);
         const rdfLoading = ref(false);
@@ -58,6 +137,8 @@ export default {
 
         const search = async () => {
             if (!query.value.trim()) return;
+            rememberSearch(query.value);
+            showHistory.value = false;
             loading.value = true;
             error.value = null;
             try {
@@ -66,13 +147,15 @@ export default {
                 if (field.value && field.value !== 'all') params.set('field', field.value);
                 if (dateFrom.value) params.set('date_from', dateFrom.value);
                 if (dateTo.value) params.set('date_to', dateTo.value);
-                if (format.value) params.set('format', format.value);
-                if (workType.value) params.set('work_type', workType.value);
-                if (language.value) params.set('language', language.value);
+                if (format.value.length) params.set('format', format.value.join(','));
+                if (workType.value.length) params.set('work_type', workType.value.join(','));
+                if (language.value.length) params.set('language', language.value.join(','));
+                if (sort.value && sort.value !== 'relevance') params.set('sort', sort.value);
                 const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/search?' + params.toString());
                 if (!res.ok) throw new Error('Search failed');
                 const data = await res.json();
                 results.value = data.results || [];
+                facets.value = data.facets || {};
             } catch (e) {
                 error.value = e.message;
                 results.value = [];
@@ -103,49 +186,110 @@ export default {
             }
         };
 
-        return { query, results, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, field, dateFrom, dateTo, format, workType, language };
+        return { query, results, facets, loading, error, search, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, hideHistory, pickSearch };
     },
     template: `
     <div class="search-index">
         <form @submit.prevent="search" class="mb-3">
-            <div class="input-group">
-                <input v-model="query" type="text" class="form-control form-control-lg" placeholder="Search title, subject, agent..." :disabled="loading" />
-                <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">
-                    <i class="fas" :class="loading ? 'fa-spinner fa-spin' : 'fa-search'"></i>
-                    {{ loading ? 'Searching...' : 'Search' }}
-                </button>
+            <div class="row g-2 align-items-center">
+                <div class="col-12">
+                    <div class="input-group position-relative">
+                        <div class="dropdown">
+                            <button type="button"
+                                    class="btn btn-secondary btn-lg"
+                                    id="bibframe-filter-toggle"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-auto-close="outside"
+                                    aria-expanded="false"
+                                    :aria-label="activeFilterChips.length ? 'Search filters (' + activeFilterChips.length + ' active)' : 'Search filters'"
+                                    title="Search filters">
+                                <span aria-hidden="true" style="font-size: 1.25rem; line-height: 1;">+</span>
+                                <span v-if="activeFilterChips.length" class="badge bg-success ms-1">{{ activeFilterChips.length }}</span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-start p-3 shadow" style="min-width: 440px; max-height: 75vh; overflow-y: auto;" aria-labelledby="bibframe-filter-toggle">
+                                <div class="fw-bold small mb-2">Search filters</div>
+
+                                <div class="mb-2">
+                                    <label class="form-label small mb-0" for="bibframe-field">Field</label>
+                                    <select id="bibframe-field" v-model="field" class="form-select form-select-sm">
+                                        <option value="all">All fields</option>
+                                        <option value="work.label">Title</option>
+                                        <option value="agent_names">Author/Agent</option>
+                                        <option value="subject_terms">Subject</option>
+                                        <option value="manifestation.publisher">Publisher</option>
+                                        <option value="component_part_titles">Component part</option>
+                                    </select>
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small mb-0" for="bibframe-date-from">From date</label>
+                                        <input id="bibframe-date-from" v-model="dateFrom" type="date" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small mb-0" for="bibframe-date-to">To date</label>
+                                        <input id="bibframe-date-to" v-model="dateTo" type="date" class="form-control form-control-sm" />
+                                    </div>
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label small mb-0" for="bibframe-sort">Sort</label>
+                                    <select id="bibframe-sort" v-model="sort" class="form-select form-select-sm">
+                                        <option value="relevance">Relevance</option>
+                                        <option value="date_desc">Newest first</option>
+                                        <option value="date_asc">Oldest first</option>
+                                        <option value="title">Title A-Z</option>
+                                    </select>
+                                </div>
+
+                                <div v-if="facets.formats && facets.formats.length || facets.work_types && facets.work_types.length || facets.languages && facets.languages.length">
+                                    <div class="dropdown-divider"></div>
+                                    <div v-if="facets.formats && facets.formats.length" class="mb-2">
+                                        <div class="fw-bold small mb-1">Format</div>
+                                        <div class="form-check" v-for="b in facets.formats" :key="'fmt-' + b.key">
+                                            <input class="form-check-input" type="checkbox" :value="b.key" v-model="format" :id="'fmt-' + b.key" />
+                                            <label class="form-check-label small" :for="'fmt-' + b.key">{{ b.key }} ({{ b.count }})</label>
+                                        </div>
+                                    </div>
+                                    <div v-if="facets.work_types && facets.work_types.length" class="mb-2">
+                                        <div class="fw-bold small mb-1">Work type</div>
+                                        <div class="form-check" v-for="b in facets.work_types" :key="'wt-' + b.key">
+                                            <input class="form-check-input" type="checkbox" :value="b.key" v-model="workType" :id="'wt-' + b.key" />
+                                            <label class="form-check-label small" :for="'wt-' + b.key">{{ b.key }} ({{ b.count }})</label>
+                                        </div>
+                                    </div>
+                                    <div v-if="facets.languages && facets.languages.length">
+                                        <div class="fw-bold small mb-1">Language</div>
+                                        <div class="form-check" v-for="b in facets.languages" :key="'lang-' + b.key">
+                                            <input class="form-check-input" type="checkbox" :value="b.key" v-model="language" :id="'lang-' + b.key" />
+                                            <label class="form-check-label small" :for="'lang-' + b.key">{{ b.key }} ({{ b.count }})</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="dropdown-divider"></div>
+                                <div class="d-flex justify-content-between gap-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" @click="clearFilters">Clear</button>
+                                    <button type="button" class="btn btn-primary btn-sm" @click="applyFilters">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                        <input v-model="query" type="text" class="form-control form-control-lg" placeholder="Search title, subject, agent..." title="Use * as a wildcard, for example cya*" :disabled="loading" autocomplete="off" @input="onQueryInput" @focus="onQueryInput" @blur="hideHistory" />
+                        <button type="submit" class="btn btn-primary btn-lg" :disabled="loading">
+                            <i class="fas" :class="loading ? 'fa-spinner fa-spin' : 'fa-search'"></i>
+                            {{ loading ? 'Searching...' : 'Search' }}
+                        </button>
+                        <div v-if="showHistory && matchingHistory.length" class="dropdown-menu show w-100 shadow" style="top: 100%; left: 0; margin-top: 2px; max-height: 280px; overflow-y: auto;">
+                            <button type="button" class="dropdown-item" v-for="h in matchingHistory" :key="h" @mousedown.prevent @click="pickSearch(h)">
+                                {{ h }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </form>
 
-        <div class="row g-2 mb-3">
-            <div class="col-md-2">
-                <select v-model="field" class="form-select">
-                    <option value="all">All fields</option>
-                    <option value="work.label">Title</option>
-                    <option value="agent_names">Author/Agent</option>
-                    <option value="subject_terms">Subject</option>
-                    <option value="manifestation.publisher">Publisher</option>
-                    <option value="component_part_titles">Component part</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <input v-model="dateFrom" type="date" class="form-control" placeholder="From date" />
-            </div>
-            <div class="col-md-2">
-                <input v-model="dateTo" type="date" class="form-control" placeholder="To date" />
-            </div>
-            <div class="col-md-2">
-                <input v-model="format" type="text" class="form-control" placeholder="Format" />
-            </div>
-            <div class="col-md-2">
-                <input v-model="workType" type="text" class="form-control" placeholder="Work type" />
-            </div>
-            <div class="col-md-2">
-                <input v-model="language" type="text" class="form-control" placeholder="Language" />
-            </div>
-        </div>
-
-        <div v-if="error" class="alert alert-danger">{{ error }}</div>
+        <div v-if="error" class="alert alert-danger mt-3">{{ error }}</div>
 
         <div class="list-group mt-3">
             <div v-for="r in results" :key="r.id" class="list-group-item">
@@ -199,7 +343,7 @@ export default {
                     </div>
                     <div class="text-end">
                         <div>
-                            <button type="button" class="btn btn-sm btn-success" @click="editRecord(r.source.biblio_id)">
+                            <button v-if="canEdit" type="button" class="btn btn-sm btn-success" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
                             <button type="button" class="btn btn-sm btn-info ms-3" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">

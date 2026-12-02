@@ -6,6 +6,7 @@
     x-koha-authorization:
       permissions:
         plugins: tool
+        editcatalogue: edit_catalogue
     tags:
       - bibframe
     summary: Convert MARC21 to Bibframe
@@ -425,7 +426,7 @@
     parameters:
       - name: q
         in: query
-        description: Search query
+        description: "Search query. * matches any characters and ? a single character, e.g. cya* or *kirjasto*"
         required: true
         type: string
       - name: size
@@ -434,6 +435,43 @@
         required: false
         type: integer
         default: 20
+      - name: field
+        in: query
+        description: Field to search in (all, work.label, agent_names, subject_terms, manifestation.publisher, component_part_titles)
+        required: false
+        type: string
+        default: all
+      - name: date_from
+        in: query
+        description: Lower bound for the publication date (inclusive, YYYY-MM-DD)
+        required: false
+        type: string
+      - name: date_to
+        in: query
+        description: Upper bound for the publication date (inclusive, YYYY-MM-DD)
+        required: false
+        type: string
+      - name: format
+        in: query
+        description: Comma separated list of formats/carriers to include
+        required: false
+        type: string
+      - name: work_type
+        in: query
+        description: Comma separated list of work types to include
+        required: false
+        type: string
+      - name: language
+        in: query
+        description: Comma separated list of languages to include
+        required: false
+        type: string
+      - name: sort
+        in: query
+        description: Result order (relevance, date_desc, date_asc, title)
+        required: false
+        type: string
+        default: relevance
     responses:
       200:
         description: Search results
@@ -470,6 +508,7 @@
     x-koha-authorization:
       permissions:
         plugins: tool
+        editcatalogue: edit_catalogue
     tags:
       - bibframe
     summary: Store edited BIBFRAME triples

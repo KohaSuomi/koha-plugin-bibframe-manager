@@ -517,15 +517,17 @@ sub search_index {
             format     => $c->param('format'),
             work_type  => $c->param('work_type'),
             language   => $c->param('language'),
+            sort       => $c->param('sort'),
         );
         my $si      = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
-        my $results = $si->search( $q, $size, %filters );
+        my $search_result = $si->search( $q, $size, %filters );
 
         return $c->render(
             status  => 200,
             openapi => _defined_response( {
                 q       => $q,
-                results => $results,
+                results => $search_result->{results},
+                facets  => $search_result->{facets},
             } )
         );
 

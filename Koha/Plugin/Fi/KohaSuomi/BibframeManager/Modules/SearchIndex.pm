@@ -707,6 +707,42 @@ Runs a multi-match search over the index and returns an arrayref of hits
 
 =cut
 
+=head2 _text_query
+
+    my $clause = $self->_text_query( $query, \@fields );
+
+Builds the text search clause for a query. Queries containing C<*> or C<?>
+are treated as wildcards (C<cya*> matches every term starting with C<cya>,
+C<*kirjasto*> every term containing it), which needs simple_query_string:
+multi_match does not support wildcards. Everything else keeps the plain
+analyzed multi_match behaviour.
+
+=cut
+
+sub _text_query {
+    my ( $self, $query, $fields ) = @_;
+
+    if ( $query =~ /[*?]/ ) {
+        # Wildcards are term-level: the standard analyzer lowercases indexed
+        # tokens, so lowercase the query to match. analyze_wildcard is left
+        # off because analyzing a wildcard term strips the wildcard chars.
+        return {
+            simple_query_string => {
+                query            => lc($query),
+                fields           => $fields,
+                default_operator => 'OR',
+            },
+        };
+    }
+
+    return {
+        multi_match => {
+            query  => $query,
+            fields => $fields,
+        },
+    };
+}
+
 sub search {
     my ( $self, $query, $size, %filters ) = @_;
 
@@ -721,15 +757,14 @@ sub search {
     # Build the query clause
     my @must;
     if ( defined $filters{field} && $filters{field} && $filters{field} ne 'all' ) {
-        push @must, { match => { $filters{field} => $query } };
+        push @must, $self->_text_query( $query, [ $filters{field} ] );
     }
     else {
-        push @must, {
-            multi_match => {
-                query  => $query,
-                fields => [ 'work.label^3', 'component_part_titles^5', 'agent_names^2', 'subject_terms^2', '*' ],
-            },
-        };
+        push @must,
+            $self->_text_query(
+            $query,
+            [ 'work.label^3', 'component_part_titles^5', 'agent_names^2', 'subject_terms^2', '*' ]
+            );
     }
 
     my @filter;
@@ -740,17 +775,31 @@ sub search {
         push @filter, { range => { 'manifestation.date_sort' => { lte => $filters{date_to} } } };
     }
     if ( defined $filters{format} && $filters{format} =~ /\S/ ) {
-        push @filter, { term => { 'manifestation.formats' => $filters{format} } };
+        my @vals = split /,/, $filters{format};
+        push @filter, { terms => { 'manifestation.formats' => \@vals } };
     }
     if ( defined $filters{work_type} && $filters{work_type} =~ /\S/ ) {
-        push @filter, { term => { 'work.type' => $filters{work_type} } };
+        my @vals = split /,/, $filters{work_type};
+        push @filter, { terms => { 'work.type' => \@vals } };
     }
     if ( defined $filters{language} && $filters{language} =~ /\S/ ) {
-        push @filter, { term => { 'work.language' => $filters{language} } };
+        my @vals = split /,/, $filters{language};
+        push @filter, { terms => { 'work.language' => \@vals } };
     }
 
     my $bool = { must => \@must };
     $bool->{filter} = \@filter if @filter;
+
+    my @sort;
+    if ( defined $filters{sort} && $filters{sort} eq 'date_desc' ) {
+        @sort = ( { 'manifestation.date_sort' => { order => 'desc' } } );
+    }
+    elsif ( defined $filters{sort} && $filters{sort} eq 'date_asc' ) {
+        @sort = ( { 'manifestation.date_sort' => { order => 'asc' } } );
+    }
+    elsif ( defined $filters{sort} && $filters{sort} eq 'title' ) {
+        @sort = ( { 'work.label.keyword' => { order => 'asc' } } );
+    }
 
     my $res = eval {
         $es->search(
@@ -758,6 +807,18 @@ sub search {
             body  => {
                 query => { bool => $bool },
                 size  => $size,
+                ( @sort ? ( sort => \@sort ) : () ),
+                aggs  => {
+                    formats => {
+                        terms => { field => 'manifestation.formats', size => 20 },
+                    },
+                    work_types => {
+                        terms => { field => 'work.type', size => 20 },
+                    },
+                    languages => {
+                        terms => { field => 'work.language', size => 20 },
+                    },
+                },
             },
         );
     };
@@ -775,7 +836,16 @@ sub search {
         };
     }
 
-    return \@hits;
+    my %facets;
+    for my $agg (qw(formats work_types languages)) {
+        my @buckets;
+        for my $b ( @{ $res->{aggregations}{$agg}{buckets} || [] } ) {
+            push @buckets, { key => $b->{key}, count => $b->{doc_count} };
+        }
+        $facets{$agg} = \@buckets;
+    }
+
+    return { results => \@hits, facets => \%facets };
 }
 
 =head2 delete_document

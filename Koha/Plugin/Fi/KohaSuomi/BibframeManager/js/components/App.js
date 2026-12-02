@@ -21,6 +21,7 @@ export default {
         const store = useBibframeStore();
         const { getEntityIcon } = useEntityHelpers();
         const activeTab = ref('search');
+        const canEditCatalogue = !!window.BIBFRAME_CAN_EDIT_CATALOGUE;
 
         const handleEdit = async (biblioId) => {
             activeTab.value = 'builder';
@@ -44,6 +45,7 @@ export default {
             store,
             getEntityIcon,
             activeTab,
+            canEditCatalogue,
             handleEdit
         };
     },
@@ -57,13 +59,13 @@ export default {
                         <i class="fas fa-search"></i> Search index
                     </button>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item" v-if="canEditCatalogue">
                     <button class="nav-link" :class="{ active: activeTab === 'builder' }"
                             @click="activeTab = 'builder'">
                         <i class="fas fa-edit"></i> Record builder
                     </button>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item" v-if="canEditCatalogue">
                     <button class="nav-link" :class="{ active: activeTab === 'candidates' }"
                             @click="activeTab = 'candidates'">
                         <i class="fas fa-object-group"></i> Work match candidates
@@ -91,7 +93,7 @@ export default {
             </div>
 
             <!-- Main Content -->
-            <div class="row" v-if="activeTab === 'builder'">
+            <div class="row" v-if="canEditCatalogue && activeTab === 'builder'">
                 <div class="col-12">
                     <div class="row align-items-start mb-3">
                         <div class="col-12">
@@ -170,7 +172,7 @@ export default {
                 </div>
             </div>
 
-            <div v-if="activeTab === 'candidates'">
+            <div v-if="canEditCatalogue && activeTab === 'candidates'">
                 <h2><i class="fas fa-object-group"></i> Work match candidates</h2>
                 <p class="text-muted">Review clustered Work pairs: auto-accepted and pending human review.</p>
                 <MatchCandidates />
@@ -179,7 +181,7 @@ export default {
             <div v-if="activeTab === 'search'">
                 <h2><i class="fas fa-search"></i> Search index</h2>
                 <p class="text-muted">Search the Elasticsearch index built from the semantic store.</p>
-                <SearchIndex @edit="handleEdit" />
+                <SearchIndex :can-edit="canEditCatalogue" @edit="handleEdit" />
             </div>
         </div>
     `

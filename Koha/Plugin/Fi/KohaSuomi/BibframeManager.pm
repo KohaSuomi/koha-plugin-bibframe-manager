@@ -6,6 +6,7 @@ use Modern::Perl;
 ## Required for all plugins
 use base qw(Koha::Plugins::Base);
 ## We will also need to include any Koha libraries we want to access
+use C4::Auth qw(haspermission);
 use C4::Context;
 use utf8;
 use JSON;
@@ -52,7 +53,17 @@ sub tool {
     my ( $self, $args ) = @_;
     my $cgi = $self->{'cgi'};
 
+    my $userenv = C4::Context->userenv;
+    my $can_edit_catalogue = 0;
+    if ($userenv) {
+        $can_edit_catalogue = (
+                haspermission( $userenv->{id}, { superlibrarian => 1 } )
+            || haspermission( $userenv->{id}, { editcatalogue => 'edit_catalogue' } )
+        ) ? 1 : 0;
+    }
+
     my $template = $self->get_template({ file => 'tool.tt' });
+    $template->param( can_edit_catalogue => $can_edit_catalogue );
     print $cgi->header(-charset => 'utf-8');
     print $template->output();
 }
@@ -143,7 +154,7 @@ sub search {
 
     if ( $q =~ /\S/ ) {
         my $si = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
-        eval { $results = $si->search( $q, 20 ); };
+        eval { $results = $si->search( $q, 20 )->{results}; };
         if ($@) {
             warn "Bibframe search error: $@";
         }
