@@ -522,6 +522,16 @@ sub search_index {
         my $si      = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
         my $search_result = $si->search( $q, $size, %filters );
 
+        # Ensure cover image URLs are present even for documents indexed
+        # before the field existed.
+        for my $r ( @{ $search_result->{results} || [] } ) {
+            my $src = $r->{source} || {};
+            next if defined $src->{cover_image_url};
+            my $bid = $src->{biblio_id};
+            $src->{cover_image_url} = $bid ? $si->cover_image_url($bid) : undef;
+            $r->{source} = $src;
+        }
+
         return $c->render(
             status  => 200,
             openapi => _defined_response( {

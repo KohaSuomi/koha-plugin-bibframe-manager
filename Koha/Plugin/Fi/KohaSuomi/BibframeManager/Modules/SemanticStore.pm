@@ -1281,8 +1281,8 @@ sub _extract_instance_properties {
         }
     }
 
-    # Electronic locator (from 856)
-    if (my $field = $marc_record->field('856')) {
+    # Electronic locators (from all 856 fields)
+    for my $field ( $marc_record->field('856') ) {
         if (my $url = $field->subfield('u')) {
             push @{$properties_ref->{$instance_uri}}, {
                 property_uri => "${bffi_ns}electronicLocator",

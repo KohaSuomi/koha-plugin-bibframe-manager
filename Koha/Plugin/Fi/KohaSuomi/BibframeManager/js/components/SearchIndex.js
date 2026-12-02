@@ -294,8 +294,10 @@ export default {
         <div class="list-group mt-3">
             <div v-for="r in results" :key="r.id" class="list-group-item">
                 <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <strong>
+                    <div class="d-flex align-items-start gap-3">
+                        <img v-if="r.source && r.source.cover_image_url" :src="r.source.cover_image_url" alt="Cover image" style="max-height: 90px; max-width: 65px; object-fit: contain; border: 1px solid #dee2e6; border-radius: 4px;" @error="$event.target.style.display='none'" />
+                        <div>
+                            <strong>
                             <a v-if="r.source && r.source.biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id" target="_blank">{{ r.source && r.source.work ? r.source.work.label : r.id }}</a>
                             <span v-else>{{ r.source && r.source.work ? r.source.work.label : r.id }}</span>
                         </strong>
@@ -339,6 +341,7 @@ export default {
                         </div>
                         <div>
                             <small class="text-muted">biblio_id: {{ r.source.biblio_id }}</small>
+                        </div>
                         </div>
                     </div>
                     <div class="text-end">

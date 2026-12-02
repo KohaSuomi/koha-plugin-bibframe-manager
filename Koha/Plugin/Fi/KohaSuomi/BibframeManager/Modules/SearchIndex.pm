@@ -284,6 +284,7 @@ sub _mapping {
             },
         },
         component_part_titles => { type => 'text' },
+        cover_image_url       => { type => 'keyword' },
         agent_names           => { type => 'text' },
         subject_terms         => { type => 'text' },
         suggest => {
@@ -358,6 +359,9 @@ sub build_document {
 
     $doc->{work}{subjects} = $self->_subjects_for_work($work->{resource_id});
 
+    # Cover image URL (best-effort, based on Koha sysprefs and the biblio).
+    $doc->{cover_image_url} = $self->cover_image_url($biblio_id);
+
     # Flatten nested agent/subject data into top-level text fields so they are
     # searchable via a plain multi_match (nested fields are not matched by '*').
     if ($doc->{agents} && @{$doc->{agents}}) {
@@ -381,6 +385,110 @@ sub build_document {
     $doc->{suggest} = $self->_build_suggest($doc);
 
     return $doc;
+}
+
+=head2 cover_image_url
+
+    my $url = $self->cover_image_url($biblio_id);
+
+Returns a best-effort cover image URL for a biblio, based on Koha system
+preferences (local, custom, Amazon, Google, OpenLibrary, Syndetics). Returns
+undef when no provider is enabled or no image can be derived. Used both at
+index time and at search time (for older documents).
+
+=cut
+
+sub cover_image_url {
+    my ( $self, $biblio_id ) = @_;
+
+    return undef unless $biblio_id;
+
+    my $biblio;
+    eval { require Koha::Biblios; $biblio = Koha::Biblios->find($biblio_id); };
+    return undef unless $biblio;
+
+    # 1. Direct cover image link stored in MARC 856 $u (stored as
+    #    electronicLocator on the Instance resource). Preferred source.
+    my $marc_image;
+    eval {
+        my $sth = $self->dbh->prepare(
+            "SELECT resource_id FROM record_instance_summary WHERE biblio_id = ? LIMIT 1"
+        );
+        $sth->execute($biblio_id);
+        my $row = $sth->fetchrow_hashref();
+        if ( $row && $row->{resource_id} ) {
+            my $sth2 = $self->dbh->prepare(
+                "SELECT value_text FROM record_properties
+                 WHERE resource_id = ? AND property_key = 'electronicLocator'"
+            );
+            $sth2->execute($row->{resource_id});
+            while ( my $r = $sth2->fetchrow_hashref() ) {
+                my $u = $r->{value_text};
+                next unless defined $u && $u =~ /\S/;
+                if ( $u =~ /\.(jpe?g|png|gif|webp|bmp)(\?|#|$)/i ) {
+                    $marc_image = $u;
+                    last;
+                }
+            }
+        }
+    };
+    return $marc_image if $marc_image;
+
+    my $isbn;
+    eval { $isbn = $biblio->normalized_isbn; };
+    $isbn = undef unless defined $isbn && $isbn =~ /\S/;
+    if ($isbn) {
+        $isbn =~ s/[^0-9Xx]//g;
+    }
+
+    # 2. OpenLibrary (free, deterministic URL by ISBN) when enabled.
+    if ( $isbn && C4::Context->preference('OpenLibraryCovers') ) {
+        return "https://covers.openlibrary.org/b/isbn/$isbn-S.jpg";
+    }
+
+    # 3. Local cover images uploaded in Koha.
+    if ( C4::Context->preference('LocalCoverImages') ) {
+        my $has_local = 0;
+        eval {
+            my $ci = $biblio->cover_images;
+            if ($ci) {
+                if (ref($ci) eq 'ARRAY') {
+                    $has_local = 1 if @{$ci};
+                } elsif ($ci->can('count')) {
+                    $has_local = 1 if $ci->count;
+                }
+            }
+        };
+        if ($has_local) {
+            return '/cgi-bin/koha/catalogue/image.pl?thumbnail=1&biblionumber=' . $biblio_id;
+        }
+    }
+
+    # 4. Custom cover image URL from syspref.
+    if ( C4::Context->preference('CustomCoverImages') && C4::Context->preference('CustomCoverImagesURL') ) {
+        my $url;
+        eval { $url = $biblio->custom_cover_image_url; };
+        return $url if $url;
+    }
+
+    # 5. Amazon.
+    if ( $isbn && C4::Context->preference('AmazonCoverImages') ) {
+        return "https://images-na.ssl-images-amazon.com/images/P/$isbn.01.TZZZZZZZ.jpg";
+    }
+
+    # 6. Google Books.
+    if ( $isbn && C4::Context->preference('GoogleJackets') ) {
+        return "https://books.google.com/books/content?vid=ISBN$isbn&printsec=frontcover&img=1&zoom=1";
+    }
+
+    # 7. Syndetics.
+    if ( $isbn && C4::Context->preference('SyndeticsEnabled') && C4::Context->preference('SyndeticsCoverImages') ) {
+        my $client = C4::Context->preference('SyndeticsClientCode') || '';
+        my $size   = C4::Context->preference('SyndeticsCoverImageSize') || 'SC';
+        return "https://secure.syndetics.com/index.aspx?isbn=$isbn/$size.GIF&client=$client&type=xw10";
+    }
+
+    return undef;
 }
 
 =head2 build_documents
