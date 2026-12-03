@@ -65,6 +65,12 @@ my $accept   = $ENV{HTTP_ACCEPT} || '';
 my $format   = $q->param('format');
 my $standard = $q->param('standard') || 'bibframe2';
 
+# Convenience: `?format=bffi` is shorthand for BFFI (4-level WEMI) Turtle.
+if (defined $format && lc($format) eq 'bffi') {
+    $standard = 'bffi';
+    $format   = 'turtle';
+}
+
 # --- browser request -> render our own public record page -------------------
 my $wants_html = ($accept =~ /text\/html/i)
     && ($accept !~ /application\/(ld\+json|rdf\+xml)|text\/turtle|application\/n-triples/i)
@@ -125,6 +131,7 @@ if ($wants_html) {
     }
 
     $html .= "<hr><p class='meta'>RDF: <a href='?format=turtle'>Turtle</a> | <a href='?format=json-ld'>JSON-LD</a> | <a href='?format=rdf-xml'>RDF/XML</a> | <a href='?format=ntriples'>N-Triples</a></p>\n";
+    $html .= "<p class='meta'>BFFI: <a href='?standard=bffi&format=turtle'>Turtle</a> | <a href='?standard=bffi&format=json-ld'>JSON-LD</a> | <a href='?standard=bffi&format=rdf-xml'>RDF/XML</a> | <a href='?standard=bffi&format=ntriples'>N-Triples</a> | <a href='?format=bffi'>Turtle (shorthand)</a></p>\n";
     $html .= "</body>\n</html>\n";
 
     print $q->header(-type => 'text/html; charset=utf-8');
