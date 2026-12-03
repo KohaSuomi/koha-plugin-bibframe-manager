@@ -106,7 +106,7 @@ if ($wants_html) {
         $html .= "<p><strong>Work type:</strong> " . $esc->($work->{work_type}) . "</p>\n";
     }
     if ($work->{uri}) {
-        $html .= "<p class='meta'>" . $esc->($work->{uri}) . "</p>\n";
+        $html .= "<p class='meta'><a href='" . $esc->($work->{uri}) . "' target='_blank' rel='noopener'>" . $esc->($work->{uri}) . "</a></p>\n";
     }
 
     if ($data->{agents} && @{$data->{agents}}) {
@@ -126,7 +126,7 @@ if ($wants_html) {
             $html .= " — " . $esc->($inst->{publisher_name} || '') if $inst->{publisher_name};
             $html .= "</p>\n";
             if ($inst->{extent}) { $html .= "<p class='meta'>" . $esc->($inst->{extent}) . "</p>\n"; }
-            if ($inst->{uri})   { $html .= "<p class='meta'>" . $esc->($inst->{uri}) . "</p>\n"; }
+            if ($inst->{uri})   { $html .= "<p class='meta'><a href='" . $esc->($inst->{uri}) . "' target='_blank' rel='noopener'>" . $esc->($inst->{uri}) . "</a></p>\n"; }
             $html .= "</div>\n";
         }
     }
