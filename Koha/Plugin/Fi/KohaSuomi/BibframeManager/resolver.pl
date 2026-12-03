@@ -3,7 +3,8 @@
 #
 # Serves a stored BIBFRAME record for a URI of the form
 #     https://<host>/biblios/bibframe/<biblionumber>/<control_number>#<Type>
-# and, for browsers, redirects to the Koha catalogue record page.
+# Browsers get a public HTML page for the record; RDF clients get
+# content-negotiated RDF.
 #
 # Apache wiring (per instance), e.g. in the Koha vhost:
 #

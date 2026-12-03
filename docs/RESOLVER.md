@@ -29,21 +29,47 @@ with the plugin. Make sure it is executable:
 
 ## 3. Apache wiring (per instance)
 
+The resolver must be reachable at `/biblios/bibframe/...`. Two things matter:
+the CGI must be allowed to execute, and any catch-all `ProxyPass /biblios`
+must not swallow the request.
+
+### Option A — `ScriptAlias` (preferred)
+
 Add to the Koha vhost (e.g. `/etc/apache2/sites-enabled/<instance>.conf`):
 
-    ScriptAlias /biblios/bibframe/ /var/lib/koha/<instance>/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl/
-    <Directory /var/lib/koha/<instance>/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
+    ScriptAlias /biblios/bibframe/ /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl/
+    <Directory /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
         Options +ExecCGI
         Require all granted
     </Directory>
+
+### Option B — `Alias` + `AddHandler` (when `ScriptAlias` is unavailable)
+
+    Alias /biblios/bibframe /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager/resolver.pl
+    <Directory /svar/lib/plugins/Koha/Plugin/Fi/KohaSuomi/BibframeManager>
+        Options +ExecCGI
+        AddHandler cgi-script .pl
+        Require all granted
+    </Directory>
+
+### Excluding the resolver from a catch-all proxy
+
+If the vhost also proxies `/biblios` to a backend (e.g. `ProxyPass /biblios
+http://localhost:2100/biblios`), the proxy shadows the Alias/ScriptAlias
+above. Add an exclusion **before** the general `ProxyPass`:
+
+    ProxyPass /biblios/bibframe !
+    ProxyPass /biblios http://localhost:2100/biblios keepalive=On
+    ProxyPassReverse /biblios http://localhost:2100/biblios
 
 Reload Apache afterwards.
 
 With this in place:
 
 - A browser visiting `https://<host>/biblios/bibframe/2040/016565058#Instance`
-  receives a `303 See Other` to
-  `/cgi-bin/koha/catalogue/detail.pl?biblionumber=2040`.
+  receives a public HTML page showing the stored record (title, agents,
+  instances) — no Koha login required. The page links to Turtle / JSON-LD /
+  RDF/XML / N-Triples serializations.
 - An RDF client (sending `Accept: text/turtle`, `application/ld+json`, …)
   receives the stored record serialized in the requested format.
 - `?format=turtle|json|json-ld|rdf-xml|ntriples` and
