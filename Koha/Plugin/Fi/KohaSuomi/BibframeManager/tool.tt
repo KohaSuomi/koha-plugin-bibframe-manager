@@ -173,6 +173,10 @@
         padding-left: 1.25rem;
         padding-right: 1.25rem;
     }
+    .bibframe-record-modal .modal-body ol {
+        padding-left: 0;
+        list-style-position: inside;
+    }
     @media (max-width: 767.98px) {
         .bibframe-record-modal {
             margin: 1.75rem auto;
