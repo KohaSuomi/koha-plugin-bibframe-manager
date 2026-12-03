@@ -37,10 +37,11 @@ use C4::Context;
 use Koha::Plugins;
 use CGI;
 use Try::Tiny;
-
+use Encode qw(is_utf8 encode_utf8);
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BibframeGenerator;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BFFIGenerator;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Database;
+use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryReader;
 
 my $q = CGI->new;
 
@@ -64,13 +65,71 @@ my $accept   = $ENV{HTTP_ACCEPT} || '';
 my $format   = $q->param('format');
 my $standard = $q->param('standard') || 'bibframe2';
 
-# --- browser request -> redirect to the Koha catalogue record ---------------
+# --- browser request -> render our own public record page -------------------
 my $wants_html = ($accept =~ /text\/html/i)
     && ($accept !~ /application\/(ld\+json|rdf\+xml)|text\/turtle|application\/n-triples/i)
     && !defined $format;
 if ($wants_html) {
-    print $q->redirect(-uri    => "/cgi-bin/koha/catalogue/detail.pl?biblionumber=$biblio",
-                       -status => 303);
+    my $reader = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryReader->new();
+    my $data   = $reader->get_for_biblio($biblio);
+    my $work   = $data->{work} || {};
+    my $title  = $work->{title} || 'Untitled';
+
+    unless ($work && %$work && $work->{resource_id}) {
+        print $q->header(-status => 404, -type => 'text/html', -charset => 'utf-8');
+        print "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Not found</title></head><body><h1>No stored record for biblionumber $biblio</h1></body></html>\n";
+        exit;
+    }
+
+    my $esc = sub { my $v = shift // ''; $v =~ s/&/&amp;/g; $v =~ s/</&lt;/g; $v =~ s/>/&gt;/g; return $v; };
+
+    my $html = "<!DOCTYPE html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n";
+    $html .= "<title>" . $esc->($title) . "</title>\n";
+    $html .= "<style>body{font-family:sans-serif;max-width:800px;margin:2rem auto;padding:0 1rem;} h1{font-size:1.5rem;} .meta{color:#555;font-size:.9rem;} ul{padding-left:1.2rem;}</style>\n";
+    $html .= "</head>\n<body>\n";
+    $html .= "<h1>" . $esc->($title) . "</h1>\n";
+    $html .= "<p class='meta'>Biblionumber: $biblio</p>\n";
+    if ($work->{original_title}) {
+        $html .= "<p><strong>Original title:</strong> " . $esc->($work->{original_title}) . "</p>\n";
+    }
+    if ($work->{language}) {
+        $html .= "<p><strong>Language:</strong> " . $esc->($work->{language}) . "</p>\n";
+    }
+    if ($work->{work_type}) {
+        $html .= "<p><strong>Work type:</strong> " . $esc->($work->{work_type}) . "</p>\n";
+    }
+    if ($work->{uri}) {
+        $html .= "<p class='meta'>" . $esc->($work->{uri}) . "</p>\n";
+    }
+
+    if ($data->{agents} && @{$data->{agents}}) {
+        $html .= "<h2>Agents</h2><ul>\n";
+        for my $a (@{$data->{agents}}) {
+            $html .= "<li>" . $esc->($a->{name} || '') . " (" . $esc->($a->{role} || '') . ")</li>\n";
+        }
+        $html .= "</ul>\n";
+    }
+
+    if ($data->{instances} && @{$data->{instances}}) {
+        $html .= "<h2>Instances</h2>\n";
+        for my $inst (@{$data->{instances}}) {
+            $html .= "<div>\n";
+            $html .= "<p><strong>" . $esc->($inst->{publication_date} || '') . "</strong>";
+            $html .= " — " . $esc->($inst->{publication_place} || '') if $inst->{publication_place};
+            $html .= " — " . $esc->($inst->{publisher_name} || '') if $inst->{publisher_name};
+            $html .= "</p>\n";
+            if ($inst->{extent}) { $html .= "<p class='meta'>" . $esc->($inst->{extent}) . "</p>\n"; }
+            if ($inst->{uri})   { $html .= "<p class='meta'>" . $esc->($inst->{uri}) . "</p>\n"; }
+            $html .= "</div>\n";
+        }
+    }
+
+    $html .= "<hr><p class='meta'>RDF: <a href='?format=turtle'>Turtle</a> | <a href='?format=json-ld'>JSON-LD</a> | <a href='?format=rdf-xml'>RDF/XML</a> | <a href='?format=ntriples'>N-Triples</a></p>\n";
+    $html .= "</body>\n</html>\n";
+
+    print $q->header(-type => 'text/html; charset=utf-8');
+    $html = encode_utf8($html) if is_utf8($html);
+    print $html;
     exit;
 }
 
@@ -128,5 +187,6 @@ my %ct = (
 my $content_type = $ct{$format} || 'text/turtle; charset=utf-8';
 
 print $q->header(-type => $content_type);
+$serialized = encode_utf8($serialized) if is_utf8($serialized);
 print $serialized;
 exit;
