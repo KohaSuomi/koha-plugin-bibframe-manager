@@ -106,8 +106,9 @@ sub sync_for_resource {
         $resource_id, $resource_id
     );
 
-    $self->resolve_hosts();
-
+    # Host resolution is a global, potentially expensive step (it scans all
+    # biblios). It must not run once per resource; callers that need it invoke
+    # resolve_hosts() themselves (e.g. once per record/batch).
     return $count;
 }
 
@@ -246,11 +247,9 @@ sub resolve_hosts {
     );
     $host_sth->execute();
     while (my ($bn, $md) = $host_sth->fetchrow_array) {
-        my $rec = eval { MARC::Record::new_from_xml($md, 'UTF-8', 'MARC21') };
-        next unless $rec;
         my $cn = '';
-        if (my $f001 = $rec->field('001')) {
-            $cn = $f001->data() // '';
+        if (defined $md && $md =~ /<controlfield[^>]*\btag="001"[^>]*>(.*?)<\/controlfield>/s) {
+            $cn = $1;
         }
         $cn =~ s/^\s+|\s+$//g;
         my $digits = $cn;

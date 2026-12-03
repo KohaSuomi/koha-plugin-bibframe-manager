@@ -1625,9 +1625,11 @@ sub _rebuild_summaries {
             $rebuilder->rebuild_agent_summary($res->{id});
         }
 
-        # Keep the materialized component-parts table in sync for any resource
-        # that may participate in a partOf/hasPart containment link.
-        $parts_sync->sync_for_resource($res->{id});
+        # Keep the materialized component-parts table in sync, but only for
+        # resource types that can actually participate in a containment link.
+        if (grep { $_ eq $type } qw(Work Instance Manifestation)) {
+            $parts_sync->sync_for_resource($res->{id});
+        }
     }
 }
 
