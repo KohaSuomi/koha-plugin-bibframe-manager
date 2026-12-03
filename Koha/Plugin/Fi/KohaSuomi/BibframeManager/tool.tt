@@ -169,9 +169,6 @@
     .bibframe-record-modal {
         margin: 1.75rem auto;
     }
-    .bibframe-record-modal .modal-body {
-        padding: 1rem 1.25rem;
-    }
     @media (max-width: 767.98px) {
         .bibframe-record-modal {
             margin: 1.75rem auto;
