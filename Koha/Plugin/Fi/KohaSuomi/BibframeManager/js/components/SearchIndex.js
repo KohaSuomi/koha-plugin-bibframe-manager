@@ -424,7 +424,7 @@ export default {
             <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered bibframe-record-modal">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h4 class="modal-title">Record details — biblio {{ rdfBiblio }}</h4>
+                        <h5 class="modal-title">Record details — biblio {{ rdfBiblio }}</h5>
                         <button type="button" class="btn-close" @click="closeRdf"></button>
                     </div>
                     <div class="modal-body">
@@ -433,10 +433,10 @@ export default {
                         </div>
                         <div v-else-if="rdfContent" class="alert alert-danger">{{ rdfContent }}</div>
                         <div v-else-if="detail">
-                            <h3>
+                            <h5>
                                 <a v-if="rdfBiblio" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + rdfBiblio" target="_blank">{{ (detail.work && detail.work.title) || 'Untitled' }}</a>
                                 <span v-else>{{ (detail.work && detail.work.title) || 'Untitled' }}</span>
-                            </h3>
+                            </h5>
                             <p v-if="detail.work && detail.work.original_title" class="mb-1"><strong>Original title:</strong> {{ detail.work.original_title }}</p>
                             <p v-if="detail.work && detail.work.language" class="mb-1"><strong>Language:</strong> {{ detail.work.language.replace('http://id.loc.gov/vocabulary/languages/', '').replace('http://id.loc.gov/vocabulary/lan', '') || detail.work.language }}</p>
                             <p v-if="detail.work && detail.work.work_type" class="mb-1"><strong>Work type:</strong> {{ detail.work.work_type }}</p>
