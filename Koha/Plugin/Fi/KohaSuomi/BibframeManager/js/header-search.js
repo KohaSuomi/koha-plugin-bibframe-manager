@@ -76,15 +76,31 @@
         li.appendChild(a);
         tabBar.appendChild(li);
 
-        // If arriving with a search query, make the Bibframe tab active
-        if (new URLSearchParams(window.location.search).has('q')) {
-            var catPanel = document.getElementById('catalog_search_panel');
-            if (catPanel) catPanel.classList.remove('show', 'active');
-            var catTab = document.getElementById('catalog_search-tab');
-            if (catTab) catTab.classList.remove('active');
+        function hideOtherPanels() {
+            tabContent.querySelectorAll('.tab-pane').forEach(function (p) {
+                p.classList.remove('show', 'active');
+            });
+            tabBar.querySelectorAll('a.nav-link').forEach(function (link) {
+                link.classList.remove('active');
+            });
+        }
+
+        function activateBibframePanel() {
+            hideOtherPanels();
             panel.classList.add('show', 'active');
             a.classList.add('active');
         }
+
+        // If arriving with a search query, make the Bibframe tab active
+        if (new URLSearchParams(window.location.search).has('q')) {
+            activateBibframePanel();
+        }
+
+        // Explicitly manage the injected tab so other panels cannot stay visible
+        a.addEventListener('click', function (event) {
+            event.preventDefault();
+            activateBibframePanel();
+        });
 
         // Ensure the Bibframe panel hides when another tab is selected
         tabBar.addEventListener('click', function (e) {
