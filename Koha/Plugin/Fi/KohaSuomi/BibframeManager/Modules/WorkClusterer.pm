@@ -362,6 +362,11 @@ sub _signals {
 
     my $language = $props->{language}[0] || $props->{languageOfExpression}[0];
     my $original_language = $props->{originalLanguage}[0] || $props->{original_language}[0];
+
+    # XSLT-converted records store bf:language as a full LoC vocabulary URI;
+    # collapse to the trailing code so clustering compares values consistently.
+    $language = $self->_vocabulary_term($language) if defined $language;
+    $original_language = $self->_vocabulary_term($original_language) if defined $original_language;
     my $is_translation = ($props->{isTranslation}[0] // '') eq 'true' ? 1 : 0;
 
     my @creators;
@@ -698,6 +703,13 @@ sub _levenshtein {
         @prev = @cur;
     }
     return $prev[$lt];
+}
+
+sub _vocabulary_term {
+    my ($self, $uri) = @_;
+    return undef unless defined $uri;
+    return $uri unless $uri =~ m{^(?:https?|urn):\S*/([^/]+)$};
+    return $1;
 }
 
 1;

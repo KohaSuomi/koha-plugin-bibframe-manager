@@ -180,7 +180,8 @@ sub _rebuild_work_summary {
         my $props = $self->_properties_for($rid);
         my $title = $props->{title}->[0] || $props->{mainTitle}->[0] || $work->{label} || '';
         my $work_type = $props->{work_type}->[0];
-        my $original_language = $props->{originalLanguage}->[0];
+        my $original_language_raw = $props->{originalLanguage}->[0];
+        my $original_language = $original_language_raw;
 
         # Work-level language. In the LoC 3-level stored model the Work carries
         # the language directly (property key 'language'); in the 4-level model the
@@ -189,11 +190,18 @@ sub _rebuild_work_summary {
             || $original_language
             || $props->{languageOfExpression}->[0];
 
+        # XSLT-converted records store bf:language as a full LoC vocabulary URI
+        # (http://id.loc.gov/vocabulary/languages/eng). The summary column is
+        # sized for a short code, so collapse such URIs to their trailing code
+        # to avoid truncation (e.g. http://id.loc.gov/vocabulary/lan).
+        $language = $self->_vocabulary_term($language);
+        $original_language = $self->_vocabulary_term($original_language);
+
         # Identify the local original Expression (or instance-level original) only
         # when an original language is recorded and an Expression/Instance node exists.
         my ($original_resource_id, $original_pending);
         if ($original_language) {
-            my ($orig_id) = $self->_find_original_expression($rid, $original_language);
+            my ($orig_id) = $self->_find_original_expression($rid, $original_language_raw);
             $original_resource_id = $orig_id;
             $original_pending = $orig_id ? 0 : 1;
         } else {
