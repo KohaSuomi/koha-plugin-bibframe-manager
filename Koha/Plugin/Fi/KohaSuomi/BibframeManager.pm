@@ -182,7 +182,8 @@ sub intranet_js {
     my ( $self, $args ) = @_;
 
     my $pluginpath = $self->get_plugin_http_path();
-    return '<script src="'.$pluginpath.'/js/header-search.js"></script>';
+    return '<script src="'.$pluginpath.'/js/header-search.js"></script>'
+         . '<script src="'.$pluginpath.'/js/biglinks.js"></script>';
 }
 
 ## API routes configuration
