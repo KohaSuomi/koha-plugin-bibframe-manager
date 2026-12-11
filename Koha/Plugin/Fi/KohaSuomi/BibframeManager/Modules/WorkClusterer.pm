@@ -572,6 +572,13 @@ sub _creator_corroborated {
     if ($self->_title_identical($a, $b)) {
         return 1;
     }
+
+    # Phase 19: corroborate creator identity via the authority matcher
+    # (dates, ISNI/VIAF, normalized names).
+    require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::AuthorityMatcher;
+    my $am = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::AuthorityMatcher->new();
+    return 1 if $am->corroborate_creators($a->{creators}, $b->{creators});
+
     return 0;
 }
 
