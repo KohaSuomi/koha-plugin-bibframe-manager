@@ -543,7 +543,7 @@
     parameters:
       - name: q
         in: query
-        description: "Search query. * matches any characters and ? a single character, e.g. cya* or *kirjasto*"
+        description: "Search query. Supports Koha-style CCL qualifiers (ti:, au:, su:, yr:, pb:, cp:, ...), boolean operators (AND/OR/NOT) and parentheses, plus * and ? wildcards, e.g. ti:foo AND au:bar or cya*"
         required: true
         type: string
       - name: size

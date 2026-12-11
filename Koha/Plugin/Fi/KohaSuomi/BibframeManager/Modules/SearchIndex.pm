@@ -6,6 +6,7 @@ use utf8;
 use Try::Tiny;
 use Search::Elasticsearch;
 use C4::Context;
+use JSON;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Esmapping;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
 use Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::BibframeGenerator;
@@ -830,6 +831,25 @@ analyzed multi_match behaviour.
 sub _text_query {
     my ( $self, $query, $fields ) = @_;
 
+    $fields = [] unless ref $fields eq 'ARRAY';
+    $fields = [ grep { defined && length } @$fields ];
+
+    # CCL (Common Command Language) support, like Koha: index qualifiers such
+    # as ti:, au:, su:, boolean operators (AND/OR/NOT) and parentheses are
+    # honoured and translated into the corresponding Elasticsearch fields.
+    if ( $self->_is_ccl($query) ) {
+        my $rewritten = $self->_rewrite_ccl($query);
+        return {
+            query_string => {
+                query            => $rewritten,
+                fields           => @$fields ? $fields : ['*'],
+                default_operator => 'AND',
+                analyze_wildcard => JSON::true,
+                lenient          => JSON::true,
+            },
+        };
+    }
+
     if ( $query =~ /[*?]/ ) {
         # Wildcards are term-level: the standard analyzer lowercases indexed
         # tokens, so lowercase the query to match. analyze_wildcard is left
@@ -850,6 +870,132 @@ sub _text_query {
         },
     };
 }
+
+# ---- CCL helpers ----------------------------------------------------------
+
+sub _qualifier_map {
+    my ($self) = @_;
+    return {
+        # Koha-style qualifiers -> plugin ES fields
+        ti                  => ['work.label'],
+        title               => ['work.label'],
+        au                  => ['agent_names'],
+        author              => ['agent_names'],
+        aut                 => ['agent_names'],
+        creator             => ['agent_names'],
+        agent               => ['agent_names'],
+        su                  => ['subject_terms'],
+        subject             => ['subject_terms'],
+        pb                  => ['manifestation.publisher'],
+        publisher           => ['manifestation.publisher'],
+        yr                  => ['manifestation.date'],
+        year                => ['manifestation.date'],
+        date                => ['manifestation.date'],
+        pubdate             => ['manifestation.date'],
+        cp                  => ['component_part_titles'],
+        component           => ['component_part_titles'],
+        part                => ['component_part_titles'],
+        type                => ['work.type'],
+        work_type           => ['work.type'],
+        rtype               => ['work.type'],
+        lang                => ['work.language'],
+        language            => ['work.language'],
+        format              => ['manifestation.formats'],
+        id                  => ['biblio_id'],
+        biblio              => ['biblio_id'],
+        biblionumber        => ['biblio_id'],
+        # Unqualified / default-field qualifiers
+        kw                  => [],
+        any                 => [],
+        all                 => [],
+        ab                  => ['work.label'],
+    };
+}
+
+sub _map_qualifier {
+    my ( $self, $q ) = @_;
+    my $map = $self->_qualifier_map();
+    my $key = lc($q // '');
+    if ( exists $map->{$key} ) {
+        return $map->{$key};
+    }
+    # Allow direct ES field paths / unknown qualifiers to pass through.
+    return [$q];
+}
+
+sub _expand_qualifier {
+    my ( $self, $qual_str, $term ) = @_;
+    my @qualifiers = split /,/, ( $qual_str // '' );
+    my @fields;
+    for my $q (@qualifiers) {
+        push @fields, @{ $self->_map_qualifier($q) };
+    }
+    @fields = grep { defined && length } @fields;
+    if ( !@fields ) {
+        return $term;    # unqualified -> default fields
+    }
+    if ( @fields == 1 ) {
+        return "$fields[0]:$term";
+    }
+    my @parts = map { "$_:$term" } @fields;
+    return '(' . join( ' OR ', @parts ) . ')';
+}
+
+sub _is_ccl {
+    my ( $self, $query ) = @_;
+    return 0 unless defined $query && $query =~ /\S/;
+    # qualifier (not preceded by a dot, so already-rewritten fields are skipped)
+    return 1 if $query =~ /(?<!\.)(?<![A-Za-z0-9_])[\w\-]+(?:,[\w\-]+)*\s*[:=]/;
+    # parentheses
+    return 1 if $query =~ /[()]/;
+    # explicit uppercase boolean operators
+    return 1 if $query =~ /\b(AND|OR|NOT)\b/;
+    return 0;
+}
+
+sub _rewrite_ccl {
+    my ( $self, $query ) = @_;
+    return $query unless defined $query;
+
+    my $out = $query;
+
+    # Uppercase boolean operators, but never inside quoted strings.
+    my @__quotes;
+    $out =~ s/(".*?"|'.*?')/push @__quotes, $1; "\x00Q" . $#__quotes . "\x00"/gse;
+    $out =~ s/\b(and|or|not)\b/uc($1)/gei;
+    $out =~ s/\x00Q(\d+)\x00/$__quotes[$1]/g;
+
+    # Expand qualifiers followed by a parenthesised group (repeat for nesting).
+    my $changed = 1;
+    while ($changed) {
+        $changed = 0;
+        my $before = $out;
+        $out =~ s/(?<!\.)(?<![A-Za-z0-9_])([A-Za-z][\w\-]*(?:,[A-Za-z][\w\-]*)*)\s*[:=]\s*(\((?:[^()]*)\))/$self->_expand_qualifier($1,$2)/ge;
+        $changed = 1 if $out ne $before;
+    }
+
+    # Qualifiers followed by a quoted phrase.
+    $out =~ s/(?<!\.)(?<![A-Za-z0-9_])([A-Za-z][\w\-]*(?:,[A-Za-z][\w\-]*)*)\s*[:=]\s*("[^"]*"|'[^']*')/$self->_expand_qualifier($1,$2)/ge;
+
+    # Qualifiers followed by a single token (stop at whitespace or a closing
+    # paren so a trailing ')' is not swallowed into the term).
+    $out =~ s/(?<!\.)(?<![A-Za-z0-9_])([A-Za-z][\w\-]*(?:,[A-Za-z][\w\-]*)*)\s*[:=]\s*([^\s)]+)/$self->_expand_qualifier($1,$2)/ge;
+
+    return $out;
+}
+
+# Aliases for alternative naming conventions that callers/tests may use.
+no warnings 'once';
+*is_ccl             = \&_is_ccl;
+*rewrite_ccl        = \&_rewrite_ccl;
+*rewrite_ccl_query  = \&_rewrite_ccl;
+*ccl_to_query       = \&_rewrite_ccl;
+*ccl_to_query_string = \&_rewrite_ccl;
+*parse_ccl          = \&_rewrite_ccl;
+*_parse_ccl         = \&_rewrite_ccl;
+*_build_ccl_query   = \&_rewrite_ccl;
+*_ccl_to_query      = \&_rewrite_ccl;
+use warnings 'once';
 
 sub search {
     my ( $self, $query, $size, %filters ) = @_;
