@@ -510,6 +510,7 @@ sub search_index {
     return try {
         my $q    = $c->param('q');
         my $size = $c->param('size') || 20;
+        my $offset = $c->param('offset') || 0;
 
         unless ( defined $q && $q =~ /\S/ ) {
             return $c->render(
@@ -526,6 +527,7 @@ sub search_index {
             work_type  => $c->param('work_type'),
             language   => $c->param('language'),
             sort       => $c->param('sort'),
+            offset     => $offset,
         );
         my $si      = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
         my $search_result = $si->search( $q, $size, %filters );
@@ -577,6 +579,7 @@ sub search_index {
                 q       => $q,
                 results => $search_result->{results},
                 facets  => $search_result->{facets},
+                total   => $search_result->{total},
             } )
         );
 

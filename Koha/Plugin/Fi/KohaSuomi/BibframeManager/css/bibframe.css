@@ -222,6 +222,12 @@ body#plugins_bibframemanager_tool .main {
     transform: translateY(-1px);
 }
 
+.bf-results .list-group-item.bf-result-active {
+    border-left-color: var(--bf-brand);
+    background: #e8f1e8;
+    background: color-mix(in srgb, var(--bf-brand) 10%, var(--bf-surface));
+}
+
 .bf-results .list-group-item strong > a {
     color: var(--bf-link);
     font-size: 1.05rem;
@@ -322,10 +328,11 @@ body#plugins_bibframemanager_tool .main {
     text-transform: uppercase;
 }
 
-/* Koha's warning/info colours are light, so keep badge text dark. */
-#bibframe-app .badge.bg-warning,
-#bibframe-app .badge.bg-info {
-    color: var(--bs-dark, #352c2e);
+/* Highlighted search-history item follows the Koha brand colour. */
+.search-index .dropdown-item.active,
+#bibframe-app .search-index .dropdown-item.active {
+    background-color: var(--bf-brand);
+    color: var(--bs-white, #fff);
 }
 
 .collapse-toggle {

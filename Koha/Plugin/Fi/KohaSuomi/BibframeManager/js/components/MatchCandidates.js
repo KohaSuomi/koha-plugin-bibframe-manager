@@ -15,6 +15,8 @@ export default {
         const limit = 50;
         const selected = Vue.ref({});
         const filterText = Vue.ref('');
+        const sentinel = Vue.ref(null);
+        let observer = null;
 
         let filterTimer = null;
         Vue.watch(filterText, () => {
@@ -84,7 +86,18 @@ export default {
             }[s] || 'bg-secondary';
         };
 
-        Vue.onMounted(() => { load(true); });
+        Vue.onMounted(() => {
+            load(true);
+            Vue.nextTick(() => {
+                if (!sentinel.value || !('IntersectionObserver' in window)) return;
+                observer = new IntersectionObserver((entries) => {
+                    if (entries[0] && entries[0].isIntersecting) {
+                        loadMore();
+                    }
+                }, { rootMargin: '300px' });
+                observer.observe(sentinel.value);
+            });
+        });
 
         const load = async (reset = true) => {
             if (reset) {
@@ -105,10 +118,19 @@ export default {
                 error.value = err.message || 'Failed to load candidates';
             } finally {
                 loading.value = false;
+                if (candidates.value.length < total.value && sentinel.value) {
+                    const rect = sentinel.value.getBoundingClientRect();
+                    if (rect.top < window.innerHeight + 300) {
+                        loadMore();
+                    }
+                }
             }
         };
 
-        const loadMore = () => load(false);
+        const loadMore = () => {
+            if (loading.value || candidates.value.length >= total.value) return;
+            load(false);
+        };
 
         const changeStatus = (s) => {
             status.value = s;
@@ -154,7 +176,7 @@ export default {
             }
         };
 
-        return { loading, actionLoading, error, info, status, candidates, total, load, loadMore, changeStatus, selected, selectedIds, toggleSelect, toggleSelectAll, allSelected, doAction, doBatch, infoColumn, columnHelp, showInfo, filterText, expanded, toggleEvidence, tierClass, relClass, statusClass };
+        return { loading, actionLoading, error, info, status, candidates, total, load, loadMore, changeStatus, selected, selectedIds, toggleSelect, toggleSelectAll, allSelected, doAction, doBatch, infoColumn, columnHelp, showInfo, filterText, sentinel, expanded, toggleEvidence, tierClass, relClass, statusClass };
     },
     template: `
     <div class="card shadow-sm mt-4">
@@ -255,10 +277,10 @@ export default {
                             <td class="text-center text-muted"><i class="fas fa-arrow-right"></i></td>
                             <td>{{ c.label_b }}</td>
                             <td class="text-end">
-                                <div class="btn-group btn-group-sm" v-if="c.status === 'pending'">
-                                    <button class="btn btn-success" :disabled="actionLoading" @click="doAction(c.id, 'accept')" title="Accept"><i class="fas fa-check"></i> Accept</button>
-                                    <button class="btn btn-danger" :disabled="actionLoading" @click="doAction(c.id, 'reject')" title="Reject"><i class="fas fa-times"></i> Reject</button>
-                                    <button class="btn btn-secondary" :disabled="actionLoading" @click="doAction(c.id, 'skip')" title="Skip"><i class="fas fa-forward"></i> Skip</button>
+                                <div class="d-flex gap-2" v-if="c.status === 'pending'">
+                                    <button class="btn btn-sm btn-success" :disabled="actionLoading" @click="doAction(c.id, 'accept')" title="Accept"><i class="fas fa-check"></i> Accept</button>
+                                    <button class="btn btn-sm btn-danger" :disabled="actionLoading" @click="doAction(c.id, 'reject')" title="Reject"><i class="fas fa-times"></i> Reject</button>
+                                    <button class="btn btn-sm btn-secondary" :disabled="actionLoading" @click="doAction(c.id, 'skip')" title="Skip"><i class="fas fa-forward"></i> Skip</button>
                                 </div>
                                 <button v-else-if="c.status === 'accepted'" class="btn btn-sm btn-warning"
                                     :disabled="actionLoading" @click="doAction(c.id, 'revert')"><i class="fas fa-undo"></i> Revert</button>
@@ -292,8 +314,11 @@ export default {
 
             <div class="text-center mt-3" v-if="candidates.length < total">
                 <button class="btn btn-outline-secondary" @click="loadMore" :disabled="loading">
-                    <i class="fas" :class="loading ? 'fa-spinner fa-spin' : 'fa-chevron-down'"></i> Load more
+                    <i class="fas fa-chevron-down"></i> Load more
                 </button>
+            </div>
+            <div ref="sentinel" class="text-center py-2">
+                <i v-if="loading && candidates.length < total" class="fas fa-spinner fa-spin text-muted"></i>
             </div>
         </div>
     </div>

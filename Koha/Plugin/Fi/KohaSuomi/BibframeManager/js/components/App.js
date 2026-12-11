@@ -167,7 +167,7 @@ export default {
                 />
 
                 <!-- Action Buttons -->
-                <div class="d-flex gap-2 mb-4 bf-actions" v-if="store.entities.length > 0">
+                <div class="d-flex gap-3 mb-4 bf-actions" v-if="store.entities.length > 0">
                     <button @click="store.generateBibframe()" class="btn btn-primary">
                         <i class="fas fa-magic"></i> Generate Bibframe
                     </button>

@@ -854,7 +854,10 @@ sub _text_query {
 sub search {
     my ( $self, $query, $size, %filters ) = @_;
 
+    my $offset = $filters{offset} || 0;
+    $offset += 0;
     $size //= 20;
+
     return [] unless defined $query && $query =~ /\S/;
 
     $self->ensure_index();
@@ -915,6 +918,7 @@ sub search {
             body  => {
                 query => { bool => $bool },
                 size  => $size,
+                from  => $offset,
                 ( @sort ? ( sort => \@sort ) : () ),
                 aggs  => {
                     formats => {
@@ -953,7 +957,10 @@ sub search {
         $facets{$agg} = \@buckets;
     }
 
-    return { results => \@hits, facets => \%facets };
+    my $total = $res->{hits}{total};
+    $total = ( ref $total && ref $total eq 'HASH' ) ? ( $total->{value} // 0 ) : ( $total // 0 );
+
+    return { results => \@hits, facets => \%facets, total => $total };
 }
 
 =head2 delete_document

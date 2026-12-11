@@ -37,7 +37,7 @@ export default {
                 <span class="badge bg-success">{{ store.outputFormat }}</span>
             </div>
             <div class="card-body">
-                <div class="d-flex gap-2 mb-3 flex-wrap">
+                <div class="d-flex gap-3 mb-3 flex-wrap">
                     <button @click="handleCopy" class="btn btn-sm btn-outline-secondary">
                         <i class="fas fa-copy"></i> Copy to Clipboard
                     </button>
