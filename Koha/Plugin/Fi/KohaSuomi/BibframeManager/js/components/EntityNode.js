@@ -80,7 +80,7 @@ export default {
                             <button @click="toggleCollapsed" class="btn btn-sm btn-link p-0 me-1 collapse-toggle" :title="collapsed ? 'Expand' : 'Collapse'">
                                 <i :class="collapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down'"></i>
                             </button>
-                            <i :class="getEntityIcon(entity.type)"></i>
+                            <i :class="getEntityIcon(entity.type)" class="bf-entity-icon"></i>
                             {{ typeLabel }}
                             <span class="badge" :class="'bg-' + getEntityBadgeClass(entity.type) + ' badge-entity'">
                                 {{ entity.type }}
@@ -111,7 +111,7 @@ export default {
                     <!-- Properties Section -->
                     <div class="mb-3">
                         <h5><i class="fas fa-tags"></i> Properties</h5>
-                        <div v-for="(prop, propIndex) in entity.properties" :key="propIndex" class="d-flex gap-2 align-items-center mb-2">
+                        <div v-for="(prop, propIndex) in entity.properties" :key="propIndex" class="d-flex gap-2 align-items-center mb-2 bf-row">
                             <select v-model="prop.predicate" class="form-select">
                                 <option value="">Select Property...</option>
                                 <option v-for="suggestion in store.getPropertyOnly(entity.type)"
@@ -130,8 +130,7 @@ export default {
                                 v-if="prop.predicate === 'custom'"
                                 v-model="prop.customPredicate"
                                 type="text"
-                                class="form-control"
-                                style="width: 250px;"
+                                class="form-control bf-custom-predicate"
                                 placeholder="Custom predicate URI"
                             >
 
@@ -142,7 +141,7 @@ export default {
                                 placeholder="Value"
                             >
 
-                            <select v-model="prop.objectType" class="form-select" style="width: 120px;">
+                            <select v-model="prop.objectType" class="form-select bf-object-type">
                                 <option value="literal">Literal</option>
                                 <option value="uri">URI</option>
                             </select>
@@ -152,7 +151,7 @@ export default {
                             </button>
                         </div>
 
-                        <button @click="store.addProperty(entityIndex)" class="btn btn-sm btn-outline-primary mt-2">
+                        <button @click="store.addProperty(entityIndex)" class="btn btn-sm btn-outline-success mt-2">
                             <i class="fas fa-plus"></i> Add Property
                         </button>
                     </div>
@@ -160,8 +159,8 @@ export default {
                     <!-- Relationships Section -->
                     <div>
                         <h5><i class="fas fa-link"></i> Relationships</h5>
-                        <div v-for="(rel, relIndex) in entity.relationships" :key="relIndex" class="d-flex gap-2 align-items-center mb-2">
-                            <select v-model="rel.predicate" class="form-select" style="width: 200px;">
+                        <div v-for="(rel, relIndex) in entity.relationships" :key="relIndex" class="d-flex gap-2 align-items-center mb-2 bf-row">
+                            <select v-model="rel.predicate" class="form-select bf-rel-predicate">
                                 <option value="">Select Relationship...</option>
                                 <option v-for="suggestion in store.getRelationshipSuggestions(entity.type)"
                                         :key="suggestion.value"
@@ -179,8 +178,7 @@ export default {
                                 v-if="rel.predicate === 'custom'"
                                 v-model="rel.customPredicate"
                                 type="text"
-                                class="form-control"
-                                style="width: 250px;"
+                                class="form-control bf-custom-predicate"
                                 placeholder="Custom relationship URI"
                             >
 
@@ -196,7 +194,7 @@ export default {
                             </button>
                         </div>
 
-                        <button @click="store.addRelationship(entityIndex)" class="btn btn-sm btn-outline-primary mt-2">
+                        <button @click="store.addRelationship(entityIndex)" class="btn btn-sm btn-outline-success mt-2">
                             <i class="fas fa-plus"></i> Add Relationship
                         </button>
                     </div>
@@ -207,7 +205,7 @@ export default {
             <div v-if="canAddChild" class="entity-children">
                 <div class="entity-children-heading">
                     <i class="fas fa-sitemap"></i> {{ childLabel }}
-                    <button @click="addChild()" class="btn btn-sm btn-outline-primary add-child-btn">
+                    <button @click="addChild()" class="btn btn-sm btn-outline-success add-child-btn">
                         <i class="fas fa-plus"></i> Add {{ childLabel.slice(0, -1) }}
                     </button>
                 </div>

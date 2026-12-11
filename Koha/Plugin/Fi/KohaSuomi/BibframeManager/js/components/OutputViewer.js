@@ -31,26 +31,31 @@ export default {
         };
     },
     template: `
-        <div v-if="store.generatedOutput" class="mt-4">
-            <h4><i class="fas fa-code"></i> Generated Output</h4>
-            <div class="d-flex gap-2 mb-3">
-                <button @click="handleCopy" class="btn btn-sm btn-outline-secondary">
-                    <i class="fas fa-copy"></i> Copy to Clipboard
-                </button>
-                <button @click="handleDownload" class="btn btn-sm btn-outline-primary">
-                    <i class="fas fa-download"></i> Download
-                </button>
-                <button
-                    v-if="String(store.recordId || '').match(/^\\d+$/)"
-                    @click="handleSave"
-                    :disabled="store.isSaving"
-                    class="btn btn-sm btn-success"
-                >
-                    <i class="fas" :class="store.isSaving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
-                    {{ store.isSaving ? 'Saving...' : 'Save to Database' }}
-                </button>
+        <div v-if="store.generatedOutput" class="card mt-4 bf-output">
+            <div class="card-header">
+                <h5><i class="fas fa-code"></i> Generated output</h5>
+                <span class="badge bg-success">{{ store.outputFormat }}</span>
             </div>
-            <div class="result-box">{{ store.generatedOutput }}</div>
+            <div class="card-body">
+                <div class="d-flex gap-2 mb-3 flex-wrap">
+                    <button @click="handleCopy" class="btn btn-sm btn-outline-secondary">
+                        <i class="fas fa-copy"></i> Copy to Clipboard
+                    </button>
+                    <button @click="handleDownload" class="btn btn-sm btn-outline-success">
+                        <i class="fas fa-download"></i> Download
+                    </button>
+                    <button
+                        v-if="String(store.recordId || '').match(/^\\d+$/)"
+                        @click="handleSave"
+                        :disabled="store.isSaving"
+                        class="btn btn-sm btn-success"
+                    >
+                        <i class="fas" :class="store.isSaving ? 'fa-spinner fa-spin' : 'fa-save'"></i>
+                        {{ store.isSaving ? 'Saving...' : 'Save to Database' }}
+                    </button>
+                </div>
+                <div class="result-box">{{ store.generatedOutput }}</div>
+            </div>
         </div>
     `
 };

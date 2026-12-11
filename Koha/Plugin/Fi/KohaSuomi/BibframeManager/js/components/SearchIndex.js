@@ -228,7 +228,7 @@ export default {
     },
     template: `
     <div class="search-index">
-        <form @submit.prevent="search" class="mb-3">
+        <form @submit.prevent="search" class="mb-3 bf-searchbar">
             <div class="row g-2 align-items-center">
                 <div class="col-12">
                     <div class="input-group position-relative">
@@ -333,11 +333,11 @@ export default {
             <i class="fas fa-spinner fa-spin fa-2x"></i>
         </div>
 
-        <div class="list-group mt-3">
+        <div class="list-group bf-results mt-3">
             <div v-for="r in results" :key="r.id" class="list-group-item">
                 <div class="d-flex justify-content-between align-items-start">
                     <div class="d-flex align-items-start gap-3">
-                        <img v-if="r.source && r.source.cover_image_url" :src="r.source.cover_image_url" alt="Cover image" style="max-height: 90px; max-width: 65px; object-fit: contain; border: 1px solid #dee2e6; border-radius: 4px;" @error="$event.target.style.display='none'" />
+                        <img v-if="r.source && r.source.cover_image_url" :src="r.source.cover_image_url" alt="Cover image" class="bf-cover" @error="$event.target.style.display='none'" />
                         <div>
                             <strong>
                             <a v-if="r.source && r.source.biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id" target="_blank">{{ r.source && r.source.work ? r.source.work.label : r.id }}</a>

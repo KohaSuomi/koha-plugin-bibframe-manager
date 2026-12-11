@@ -1,6 +1,7 @@
 [% INCLUDE 'doc-head-open.inc' %]
 <title>Bibframe Manager - Elasticsearch configuration</title>
 [% INCLUDE 'doc-head-close.inc' %]
+<link rel="stylesheet" href="[% PLUGIN_PATH %]/css/bibframe.css" />
 </head>
 <body id="plugins_bibframemanager_configure" class="plugins">
 [% WRAPPER 'header.inc' %]
@@ -24,9 +25,16 @@
                     <div class="alert alert-[% message.alert_class | html %] mt-3">[% message.text | html %]</div>
                 [% END %]
 
-                <div class="page-section mt-3">
-                    <h1>Elasticsearch configuration</h1>
-                    <p class="help-block">These settings are stored in plugin_data and are used by sync_search_index.pl and the REST API. Environment variables and constructor arguments still take precedence over them.</p>
+                <header class="bf-pagehead">
+                    <div class="bf-pagehead-icon" aria-hidden="true"><i class="fas fa-gears"></i></div>
+                    <div class="bf-pagehead-text">
+                        <h1>Elasticsearch configuration</h1>
+                        <p>Settings used by sync_search_index.pl and the REST API.</p>
+                    </div>
+                </header>
+
+                <div class="bf-card">
+                    <p class="bf-help">These settings are stored in plugin_data. Environment variables and constructor arguments still take precedence over them.</p>
 
                     <form method="post" class="validated">
                         [% INCLUDE 'csrf-token.inc' %]
@@ -62,7 +70,7 @@
                             </ol>
                         </fieldset>
 
-                        <p>
+                        <p class="mt-3">
                             <input type="submit" value="Save configuration" class="btn btn-primary" />
                         </p>
                     </form>
