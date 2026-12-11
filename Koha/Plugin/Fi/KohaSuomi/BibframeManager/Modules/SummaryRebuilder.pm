@@ -178,6 +178,12 @@ sub _rebuild_work_summary {
         my $rid = $work->{id};
 
         my $props = $self->_properties_for($rid);
+
+        # Skip Works that have been merged into another Work (Phase 17 soft merge).
+        if ($props->{mergedInto} && @{ $props->{mergedInto} }) {
+            $dbh->do('DELETE FROM record_work_summary WHERE resource_id = ?', undef, $rid);
+            next;
+        }
         my $title = $props->{title}->[0] || $props->{mainTitle}->[0] || $work->{label} || '';
         my $work_type = $props->{work_type}->[0];
         my $original_language_raw = $props->{originalLanguage}->[0];

@@ -379,6 +379,11 @@
         required: false
         type: integer
         default: 0
+      - name: q
+        in: query
+        description: Filter by Work label or candidate id
+        required: false
+        type: string
     responses:
       200:
         description: Candidate list
@@ -399,6 +404,118 @@
             error:
               type: string
               description: Error message
+      500:
+        description: Internal server error
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message
+
+
+
+/bibframe/match_candidates/{id}/review:
+  post:
+    x-mojo-to: "Fi::KohaSuomi::BibframeManager::Controllers::BibframeController#review_match_candidate"
+    operationId: reviewMatchCandidate
+    x-koha-authorization:
+      permissions:
+        plugins: tool
+    tags:
+      - bibframe
+    summary: Review a work match candidate
+    description: Applies accept, reject, skip or revert to a candidate. Accept merges the two Works (or links them for free translations).
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - name: id
+        in: path
+        required: true
+        type: integer
+      - name: body
+        in: body
+        required: true
+        schema:
+          type: object
+          required: [action]
+          properties:
+            action:
+              type: string
+              enum: [accept, reject, skip, revert]
+    responses:
+      200:
+        description: Updated candidate
+        schema:
+          type: object
+          properties:
+            id:
+              type: integer
+            status:
+              type: string
+            reviewed_by:
+              type: string
+              x-nullable: true
+            reviewed_at:
+              type: string
+              x-nullable: true
+            review_note:
+              type: string
+              x-nullable: true
+      500:
+        description: Internal server error
+        schema:
+          type: object
+          properties:
+            error:
+              type: string
+              description: Error message
+
+/bibframe/match_candidates/review_batch:
+  post:
+    x-mojo-to: "Fi::KohaSuomi::BibframeManager::Controllers::BibframeController#review_match_candidates_batch"
+    operationId: reviewMatchCandidatesBatch
+    x-koha-authorization:
+      permissions:
+        plugins: tool
+    tags:
+      - bibframe
+    summary: Review many work match candidates at once
+    description: Applies one action to a list of candidate ids.
+    consumes:
+      - application/json
+    produces:
+      - application/json
+    parameters:
+      - name: body
+        in: body
+        required: true
+        schema:
+          type: object
+          required: [ids, action]
+          properties:
+            ids:
+              type: string
+              description: Comma-separated candidate ids
+            action:
+              type: string
+              enum: [accept, reject, skip]
+    responses:
+      200:
+        description: Batch result
+        schema:
+          type: object
+          properties:
+            processed:
+              type: integer
+            succeeded:
+              type: integer
+            results:
+              type: array
+              items:
+                type: object
       500:
         description: Internal server error
         schema:

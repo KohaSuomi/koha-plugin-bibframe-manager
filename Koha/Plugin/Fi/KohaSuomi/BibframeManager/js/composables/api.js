@@ -29,8 +29,29 @@ export function usePluginApi() {
             return await httpClient.post(url + '/bibframe/convert', payload);
         },
 
-        async getMatchCandidates(status = 'pending', limit = 50, offset = 0) {
-            return await httpClient.get(url + '/bibframe/match_candidates', { status, limit, offset });
+        async getMatchCandidates(status = 'pending', limit = 50, offset = 0, q = null) {
+            const params = { status, limit, offset };
+            if (q) params.q = q;
+            return await httpClient.get(url + '/bibframe/match_candidates', params);
+        },
+
+        async reviewMatchCandidate(id, action, reviewedBy = null, note = null) {
+            const payload = {
+                action: action
+            };
+            if (reviewedBy) payload.reviewed_by = reviewedBy;
+            if (note) payload.review_note = note;
+            return await httpClient.post(url + '/bibframe/match_candidates/' + id + '/review', payload);
+        },
+
+        async reviewMatchCandidatesBatch(ids, action, reviewedBy = null, note = null) {
+            const payload = {
+                ids: ids.join(','),
+                action: action
+            };
+            if (reviewedBy) payload.reviewed_by = reviewedBy;
+            if (note) payload.review_note = note;
+            return await httpClient.post(url + '/bibframe/match_candidates/review_batch', payload);
         },
 
         async storeEditedRecord(biblioId, triples) {

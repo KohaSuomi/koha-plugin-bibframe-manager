@@ -145,8 +145,16 @@ sub cluster_all {
             next if $dry_run;
             my $ins = $self->_insert_candidate($a, $b, $decision, 'accepted',
                 "auto-accepted by rule $tier");
-            $stats->{inserted}++        if $ins == 1;
-            $stats->{skipped_existing}++ if $ins == 0;
+            if ($ins > 0) {
+                $stats->{inserted}++;
+                eval { $self->_apply_merge_for_candidate($ins); };
+                if ($@) {
+                    warn "WorkClusterer auto-merge failed for candidate $ins: $@\n";
+                }
+            }
+            elsif ($ins == 0) {
+                $stats->{skipped_existing}++;
+            }
         }
         elsif ($decision->{action} eq 'candidate') {
             $stats->{candidate}++;
@@ -318,7 +326,7 @@ sub _insert_candidate {
         warn "WorkClusterer insert failed: $@\n";
         return -1;
     }
-    return 1;
+    return $dbh->last_insert_id(undef, undef, 'work_match_candidates', 'id');
 }
 
 sub _load_works {
@@ -326,10 +334,14 @@ sub _load_works {
     my $dbh = $self->dbh;
 
     my $sth = $dbh->prepare(
-        "SELECT id, uri, biblio_id, label, label_normalized
-         FROM record_resources
-         WHERE resource_type = 'Work'
-         ORDER BY id"
+        "SELECT r.id, r.uri, r.biblio_id, r.label, r.label_normalized
+         FROM record_resources r
+         WHERE r.resource_type = 'Work'
+           AND NOT EXISTS (
+               SELECT 1 FROM record_properties p
+               WHERE p.resource_id = r.id AND p.property_key = 'mergedInto'
+           )
+         ORDER BY r.id"
     );
     $sth->execute();
 
@@ -710,6 +722,459 @@ sub _vocabulary_term {
     return undef unless defined $uri;
     return $uri unless $uri =~ m{^(?:https?|urn):\S*/([^/]+)$};
     return $1;
+}
+
+# ---------------------------------------------------------------------------
+# Phase 17: merge materialization + review actions
+# ---------------------------------------------------------------------------
+
+sub _candidate {
+    my ($self, $id) = @_;
+    my $dbh = $self->dbh;
+    my $sth = $dbh->prepare(
+        "SELECT id, resource_a_id, resource_b_id, match_tier, relationship_type,
+                work_type_a, work_type_b, match_evidence, status, review_note,
+                reviewed_by, reviewed_at, work_snapshot
+         FROM work_match_candidates WHERE id = ?"
+    );
+    $sth->execute($id);
+    return $sth->fetchrow_hashref();
+}
+
+sub _is_merged {
+    my ($self, $work_id) = @_;
+    my $dbh = $self->dbh;
+    my ($n) = $dbh->selectrow_array(
+        "SELECT COUNT(*) FROM record_properties WHERE resource_id = ? AND property_key = 'mergedInto'",
+        undef, $work_id
+    );
+    return $n ? 1 : 0;
+}
+
+sub _merged_target {
+    my ($self, $work_id) = @_;
+    my $dbh = $self->dbh;
+    my ($tid) = $dbh->selectrow_array(
+        "SELECT value_resource_id FROM record_properties
+         WHERE resource_id = ? AND property_key = 'mergedInto' LIMIT 1",
+        undef, $work_id
+    );
+    return $tid;
+}
+
+sub _properties_hash {
+    my ($self, $work_id) = @_;
+    my $dbh = $self->dbh;
+    my $sth = $dbh->prepare(
+        "SELECT property_uri, property_key, value_type, value_text,
+                value_normalized, value_datatype, value_lang, value_resource_id, sequence
+         FROM record_properties WHERE resource_id = ?"
+    );
+    $sth->execute($work_id);
+    my @rows;
+    while (my $r = $sth->fetchrow_hashref()) {
+        push @rows, $r;
+    }
+    return \@rows;
+}
+
+sub _links_for {
+    my ($self, $work_id) = @_;
+    my $dbh = $self->dbh;
+    my $sth = $dbh->prepare(
+        "SELECT source_resource_id, target_resource_id, relationship_type,
+                relationship_uri, sequence, properties_json
+         FROM record_links
+         WHERE source_resource_id = ? OR target_resource_id = ?"
+    );
+    $sth->execute($work_id, $work_id);
+    my @rows;
+    while (my $r = $sth->fetchrow_hashref()) {
+        push @rows, $r;
+    }
+    return \@rows;
+}
+
+sub _apply_merge_for_candidate {
+    my ($self, $candidate_id) = @_;
+    my $cand = $self->_candidate($candidate_id) or die "candidate $candidate_id not found";
+    my $ra = $cand->{resource_a_id};
+    my $rb = $cand->{resource_b_id};
+    return 1 if $ra == $rb;
+
+    my $rel = $cand->{relationship_type} || 'unknown';
+
+    my $dbh = $self->dbh;
+    eval { $dbh->begin_work(); };
+
+    if ($rel eq 'freetranslation') {
+        $self->_link_free_translation($ra, $rb);
+        $dbh->commit();
+        return 1;
+    }
+
+    # soft merge: lower id is target
+    my ($target, $source) = $ra < $rb ? ($ra, $rb) : ($rb, $ra);
+
+    # skip if either already merged
+    if ($self->_is_merged($source) || $self->_is_merged($target)) {
+        $dbh->rollback() if $dbh->{AutoCommit} == 0;
+        return 1;
+    }
+
+    # collect instances linked to source
+    my %instance_ids;
+    my $sth1 = $dbh->prepare(
+        "SELECT target_resource_id FROM record_links
+         WHERE source_resource_id = ? AND relationship_type IN ('hasInstance','hasExpression')"
+    );
+    $sth1->execute($source);
+    while (my ($iid) = $sth1->fetchrow_array()) { $instance_ids{$iid} = 1; }
+
+    my $sth2 = $dbh->prepare(
+        "SELECT source_resource_id FROM record_links
+         WHERE target_resource_id = ? AND relationship_type IN ('instanceOf','expressionOf')"
+    );
+    $sth2->execute($source);
+    while (my ($iid) = $sth2->fetchrow_array()) { $instance_ids{$iid} = 1; }
+
+    my @moved_instances = sort { $a <=> $b } keys %instance_ids;
+
+    # move instance links source -> target
+    for my $iid (@moved_instances) {
+        # hasInstance / hasExpression
+        for my $rt ('hasInstance','hasExpression') {
+            $dbh->do(
+                "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                 VALUES (?,?,?)",
+                undef, $target, $iid, $rt
+            );
+            $dbh->do(
+                "DELETE FROM record_links WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+                undef, $source, $iid, $rt
+            );
+        }
+        # instanceOf / expressionOf
+        for my $rt ('instanceOf','expressionOf') {
+            $dbh->do(
+                "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                 VALUES (?,?,?)",
+                undef, $iid, $target, $rt
+            );
+            $dbh->do(
+                "DELETE FROM record_links WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+                undef, $iid, $source, $rt
+            );
+        }
+        $dbh->do(
+            "UPDATE record_instance_summary SET work_resource_id = ? WHERE resource_id = ?",
+            undef, $target, $iid
+        );
+    }
+
+    # move agent/subject links
+    my @moved_agents;
+    my $sth3 = $dbh->prepare(
+        "SELECT target_resource_id, relationship_type FROM record_links
+         WHERE source_resource_id = ? AND relationship_type IN ('creator','contributor','subject','agent')"
+    );
+    $sth3->execute($source);
+    my @agent_rows;
+    while (my $r = $sth3->fetchrow_hashref()) { push @agent_rows, $r; }
+
+    for my $r (@agent_rows) {
+        my $aid = $r->{target_resource_id};
+        my $rt  = $r->{relationship_type};
+        my ($exists) = $dbh->selectrow_array(
+            "SELECT COUNT(*) FROM record_links
+             WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+            undef, $target, $aid, $rt
+        );
+        unless ($exists) {
+            $dbh->do(
+                "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                 VALUES (?,?,?)",
+                undef, $target, $aid, $rt
+            );
+            push @moved_agents, $aid;
+        }
+        $dbh->do(
+            "DELETE FROM record_links WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+            undef, $source, $aid, $rt
+        );
+    }
+
+    # copy Work-level properties not already present on target
+    my $src_props = $self->_properties_hash($source);
+    my $tgt_props = $self->_properties_hash($target);
+    my %tgt_keyval;
+    for my $p (@$tgt_props) {
+        my $k = ($p->{property_key} || '') . "\x00" . ($p->{value_text} || '') . "\x00" . ($p->{value_resource_id} || '');
+        $tgt_keyval{$k} = 1;
+    }
+    for my $p (@$src_props) {
+        # skip mergedInto if present on source (shouldn't)
+        next if ($p->{property_key} || '') eq 'mergedInto';
+        my $k = ($p->{property_key} || '') . "\x00" . ($p->{value_text} || '') . "\x00" . ($p->{value_resource_id} || '');
+        next if $tgt_keyval{$k};
+        $dbh->do(
+            "INSERT INTO record_properties
+             (resource_id, property_uri, property_key, value_type, value_text,
+              value_normalized, value_datatype, value_lang, value_resource_id, sequence)
+             VALUES (?,?,?,?,?,?,?,?,?,?)",
+            undef,
+            $target,
+            $p->{property_uri},
+            $p->{property_key},
+            $p->{value_type},
+            $p->{value_text},
+            $p->{value_normalized},
+            $p->{value_datatype},
+            $p->{value_lang},
+            $p->{value_resource_id},
+            $p->{sequence} || 0,
+        );
+    }
+
+    # mark source as merged
+    $dbh->do(
+        "INSERT INTO record_properties
+         (resource_id, property_uri, property_key, value_type, value_text, value_resource_id)
+         VALUES (?,?,?,?,?,?)",
+        undef, $source, 'http://koha-suomi.fi/bibframe/mergedInto', 'mergedInto',
+        'resource', undef, $target
+    );
+
+    # snapshot on candidate
+    my $snapshot = {
+        target_id          => $target,
+        source_id          => $source,
+        moved_instance_ids => \@moved_instances,
+        moved_agent_ids    => \@moved_agents,
+        relationship_type  => $rel,
+    };
+    my $json = eval { JSON->new->canonical->encode($snapshot) } || '{}';
+    $dbh->do(
+        "UPDATE work_match_candidates SET work_snapshot = ? WHERE id = ?",
+        undef, $json, $candidate_id
+    );
+
+    # rebuild summaries
+    require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryRebuilder;
+    my $rebuilder = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryRebuilder->new();
+    eval { $rebuilder->rebuild_work_summary($target); };
+    $dbh->do("DELETE FROM record_work_summary WHERE resource_id = ?", undef, $source);
+    for my $iid (@moved_instances) {
+        eval { $rebuilder->rebuild_instance_summary($iid); };
+    }
+    my %seen_agent;
+    for my $aid (@moved_agents) {
+        next if $seen_agent{$aid}++;
+        eval { $rebuilder->rebuild_agent_summary($aid); };
+    }
+
+    $dbh->commit();
+    return 1;
+}
+
+sub _link_free_translation {
+    my ($self, $a, $b) = @_;
+    my $dbh = $self->dbh;
+    # A freelyTranslatedAs B, B freelyTranslatedFrom A
+    $dbh->do(
+        "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+         VALUES (?,?,?)", undef, $a, $b, 'freelyTranslatedAs'
+    );
+    $dbh->do(
+        "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+         VALUES (?,?,?)", undef, $b, $a, 'freelyTranslatedFrom'
+    );
+}
+
+sub accept_candidate {
+    my ($self, $id, %opts) = @_;
+    my $cand = $self->_candidate($id) or die "candidate $id not found";
+    my $reviewed_by = $opts{reviewed_by} || 'reviewer';
+    my $note = $opts{note};
+
+    my $dbh = $self->dbh;
+    if ($cand->{status} eq 'pending') {
+        $self->_apply_merge_for_candidate($id);
+    }
+    $dbh->do(
+        "UPDATE work_match_candidates
+         SET status='accepted', reviewed_by=?, reviewed_at=NOW(), review_note=?
+         WHERE id = ?",
+        undef, $reviewed_by, $note, $id
+    );
+    return 1;
+}
+
+sub reject_candidate {
+    my ($self, $id, %opts) = @_;
+    my $reviewed_by = $opts{reviewed_by} || 'reviewer';
+    my $note = $opts{note};
+    my $dbh = $self->dbh;
+    $dbh->do(
+        "UPDATE work_match_candidates
+         SET status='rejected', reviewed_by=?, reviewed_at=NOW(), review_note=?
+         WHERE id = ?",
+        undef, $reviewed_by, $note, $id
+    );
+    return 1;
+}
+
+sub skip_candidate {
+    my ($self, $id, %opts) = @_;
+    my $reviewed_by = $opts{reviewed_by} || 'reviewer';
+    my $note = $opts{note};
+    my $dbh = $self->dbh;
+    $dbh->do(
+        "UPDATE work_match_candidates
+         SET status='skipped', reviewed_by=?, reviewed_at=NOW(), review_note=?
+         WHERE id = ?",
+        undef, $reviewed_by, $note, $id
+    );
+    return 1;
+}
+
+sub revert_candidate {
+    my ($self, $id, %opts) = @_;
+    my $cand = $self->_candidate($id) or die "candidate $id not found";
+    die "candidate $id is not accepted" unless $cand->{status} eq 'accepted';
+
+    my $reviewed_by = $opts{reviewed_by} || 'reviewer';
+    my $note = $opts{note};
+
+    my $snapshot = {};
+    if (defined $cand->{work_snapshot} && length $cand->{work_snapshot}) {
+        $snapshot = eval { JSON->new->decode($cand->{work_snapshot}) } || {};
+    }
+
+    my $target = $snapshot->{target_id};
+    my $source = $snapshot->{source_id};
+    my $moved_instances = $snapshot->{moved_instance_ids} || [];
+    my $moved_agents = $snapshot->{moved_agent_ids} || [];
+
+    my $dbh = $self->dbh;
+    eval { $dbh->begin_work(); };
+
+    if ($target && $source) {
+        # remove mergedInto property from source
+        $dbh->do(
+            "DELETE FROM record_properties WHERE resource_id = ? AND property_key = 'mergedInto'",
+            undef, $source
+        );
+
+        # move instances back
+        for my $iid (@$moved_instances) {
+            for my $rt ('hasInstance','hasExpression') {
+                $dbh->do(
+                    "DELETE FROM record_links WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+                    undef, $target, $iid, $rt
+                );
+                $dbh->do(
+                    "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                     VALUES (?,?,?)",
+                    undef, $source, $iid, $rt
+                );
+            }
+            for my $rt ('instanceOf','expressionOf') {
+                $dbh->do(
+                    "DELETE FROM record_links WHERE source_resource_id = ? AND target_resource_id = ? AND relationship_type = ?",
+                    undef, $iid, $target, $rt
+                );
+                $dbh->do(
+                    "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                     VALUES (?,?,?)",
+                    undef, $iid, $source, $rt
+                );
+            }
+            $dbh->do(
+                "UPDATE record_instance_summary SET work_resource_id = ? WHERE resource_id = ?",
+                undef, $source, $iid
+            );
+        }
+
+        # move tracked agent links back
+        my %seen;
+        for my $aid (grep { !$seen{$_}++ } @$moved_agents) {
+            for my $rt ('creator','contributor','subject','agent') {
+                # only move if target has it and source doesn't
+                my ($t_has) = $dbh->selectrow_array(
+                    "SELECT COUNT(*) FROM record_links WHERE source_resource_id=? AND target_resource_id=? AND relationship_type=?",
+                    undef, $target, $aid, $rt
+                );
+                next unless $t_has;
+                my ($s_has) = $dbh->selectrow_array(
+                    "SELECT COUNT(*) FROM record_links WHERE source_resource_id=? AND target_resource_id=? AND relationship_type=?",
+                    undef, $source, $aid, $rt
+                );
+                unless ($s_has) {
+                    $dbh->do(
+                        "INSERT IGNORE INTO record_links (source_resource_id, target_resource_id, relationship_type)
+                         VALUES (?,?,?)",
+                        undef, $source, $aid, $rt
+                    );
+                }
+                $dbh->do(
+                    "DELETE FROM record_links WHERE source_resource_id=? AND target_resource_id=? AND relationship_type=?",
+                    undef, $target, $aid, $rt
+                );
+            }
+        }
+
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryRebuilder;
+        my $rebuilder = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SummaryRebuilder->new();
+        eval { $rebuilder->rebuild_work_summary($target); };
+        eval { $rebuilder->rebuild_work_summary($source); };
+        for my $iid (@$moved_instances) {
+            eval { $rebuilder->rebuild_instance_summary($iid); };
+        }
+        my %seen2;
+        for my $aid (grep { !$seen2{$_}++ } @$moved_agents) {
+            eval { $rebuilder->rebuild_agent_summary($aid); };
+        }
+    }
+
+    $dbh->do(
+        "UPDATE work_match_candidates
+         SET status='reverted', reviewed_by=?, reviewed_at=NOW(), review_note=?
+         WHERE id = ?",
+        undef, $reviewed_by, $note, $id
+    );
+
+    $dbh->commit();
+    return 1;
+}
+
+sub review_batch {
+    my ($self, $ids, %opts) = @_;
+    my $action = $opts{action} || 'accept';
+    my @results;
+    my $ok = 0;
+    for my $id (@$ids) {
+        eval {
+            if ($action eq 'accept') {
+                $self->accept_candidate($id, %opts);
+            }
+            elsif ($action eq 'reject') {
+                $self->reject_candidate($id, %opts);
+            }
+            elsif ($action eq 'skip') {
+                $self->skip_candidate($id, %opts);
+            }
+            else {
+                die "unknown action $action";
+            }
+            push @results, { id => $id, ok => 1 };
+            $ok++;
+        };
+        if ($@) {
+            push @results, { id => $id, ok => 0, error => "$@" };
+        }
+    }
+    return { processed => scalar(@$ids), succeeded => $ok, results => \@results };
 }
 
 1;

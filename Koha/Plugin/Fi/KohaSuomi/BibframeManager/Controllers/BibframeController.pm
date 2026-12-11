@@ -605,13 +605,24 @@ sub match_candidates {
         my $status = $c->param('status') || 'pending';
         my $limit  = $c->param('limit')  || 50;
         my $offset = $c->param('offset') || 0;
+        my $q      = $c->param('q');
 
         my $dbh = C4::Context->dbh;
 
+        my $where = "WHERE c.status = ?";
+        my @bind = ($status);
+        if (defined $q && length $q) {
+            $where .= " AND (a.label LIKE ? OR b.label LIKE ? OR CAST(c.id AS CHAR) = ?)";
+            push @bind, "%$q%", "%$q%", $q;
+        }
+
         my $count_sth = $dbh->prepare(
-            "SELECT COUNT(*) FROM work_match_candidates WHERE status = ?"
+            "SELECT COUNT(*) FROM work_match_candidates c
+             JOIN record_resources a ON a.id = c.resource_a_id
+             JOIN record_resources b ON b.id = c.resource_b_id
+             $where"
         );
-        $count_sth->execute($status);
+        $count_sth->execute(@bind);
         my ($total) = $count_sth->fetchrow_array();
 
         my $sth = $dbh->prepare(
@@ -620,15 +631,17 @@ sub match_candidates {
                     c.match_evidence, c.status, c.review_note, c.reviewed_by,
                     c.reviewed_at, c.created_at,
                     a.label AS label_a, b.label AS label_b,
-                    a.uri AS uri_a, b.uri AS uri_b
+                    a.uri AS uri_a, b.uri AS uri_b,
+                    br.firstname AS reviewer_firstname, br.surname AS reviewer_surname
              FROM work_match_candidates c
              JOIN record_resources a ON a.id = c.resource_a_id
              JOIN record_resources b ON b.id = c.resource_b_id
-             WHERE c.status = ?
+             LEFT JOIN borrowers br ON br.borrowernumber = c.reviewed_by
+             $where
              ORDER BY c.created_at DESC, c.id DESC
              LIMIT ? OFFSET ?"
         );
-        $sth->execute($status, $limit, $offset);
+        $sth->execute(@bind, $limit, $offset);
 
         my @candidates;
         while (my $row = $sth->fetchrow_hashref()) {
@@ -651,6 +664,7 @@ sub match_candidates {
                 status            => $row->{status},
                 review_note       => $row->{review_note},
                 reviewed_by       => $row->{reviewed_by},
+                reviewer_name     => _reviewer_name($row),
                 reviewed_at       => $row->{reviewed_at},
                 created_at        => $row->{created_at},
                 evidence          => $evidence,
@@ -672,6 +686,136 @@ sub match_candidates {
             openapi => { error => "Internal server error: $_" }
         );
     };
+}
+
+=head2 review_match_candidate
+
+POST /api/v1/contrib/kohasuomi/bibframe/match_candidates/{id}/review
+
+Applies a review action (accept|reject|skip|revert) to a work_match_candidates row.
+Accept merges the two Works (or links them for free translations).
+
+=cut
+
+sub review_match_candidate {
+    my $c = shift->openapi->valid_input or return;
+
+    return try {
+        my $body = $c->req->json || {};
+        my $id = $body->{id} // $c->param('id');
+        $id = $c->stash('id') unless defined $id;
+        die "id required" unless defined $id && length $id;
+
+        my $action = $body->{action} // $c->param('action') // 'accept';
+        die "invalid action" unless $action =~ /^(?:accept|reject|skip|revert)$/;
+
+        my $reviewed_by;
+        my $env = eval { C4::Context->userenv };
+        if ($env && ref $env eq 'HASH') {
+            $reviewed_by = $env->{number} || $env->{borrowernumber} || $env->{id};
+        }
+        $reviewed_by = 'reviewer' unless defined $reviewed_by && length $reviewed_by;
+        my $note = $body->{review_note} // $c->param('review_note');
+
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::WorkClusterer;
+        my $clusterer = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::WorkClusterer->new();
+
+        if ($action eq 'accept') {
+            $clusterer->accept_candidate($id, reviewed_by => $reviewed_by, note => $note);
+        }
+        elsif ($action eq 'reject') {
+            $clusterer->reject_candidate($id, reviewed_by => $reviewed_by, note => $note);
+        }
+        elsif ($action eq 'skip') {
+            $clusterer->skip_candidate($id, reviewed_by => $reviewed_by, note => $note);
+        }
+        elsif ($action eq 'revert') {
+            $clusterer->revert_candidate($id, reviewed_by => $reviewed_by, note => $note);
+        }
+
+        # reload
+        my $dbh = C4::Context->dbh;
+        my $sth = $dbh->prepare(
+            "SELECT id, status, reviewed_by, reviewed_at, review_note
+             FROM work_match_candidates WHERE id = ?"
+        );
+        $sth->execute($id);
+        my $row = $sth->fetchrow_hashref() or die "candidate not found";
+
+        my $resp = {
+            id     => $row->{id} + 0,
+            status => $row->{status},
+        };
+        $resp->{reviewed_by}  = "$row->{reviewed_by}" if defined $row->{reviewed_by};
+        $resp->{reviewed_at}  = $row->{reviewed_at}   if defined $row->{reviewed_at};
+        $resp->{review_note}  = $row->{review_note}    if defined $row->{review_note};
+        return $c->render(
+            status => 200,
+            openapi => $resp
+        );
+    } catch {
+        warn "Bibframe review_match_candidate error: $_";
+        return $c->render(
+            status => 500,
+            openapi => { error => "Internal server error: $_" }
+        );
+    };
+}
+
+=head2 review_match_candidates_batch
+
+POST /api/v1/contrib/kohasuomi/bibframe/match_candidates/review_batch
+
+Applies one action to many candidate ids.
+
+=cut
+
+sub review_match_candidates_batch {
+    my $c = shift->openapi->valid_input or return;
+
+    return try {
+        my $body = $c->req->json || {};
+        my $ids_raw = $body->{ids} // $c->param('ids') // '';
+        if (ref($ids_raw) eq 'ARRAY') { $ids_raw = join(',', @$ids_raw); }
+        my @ids = grep { length $_ } split /[,\s]+/, $ids_raw;
+        die "ids required" unless @ids;
+
+        my $action = $body->{action} // $c->param('action') // 'accept';
+        die "invalid action" unless $action =~ /^(?:accept|reject|skip)$/;
+
+        my $reviewed_by;
+        my $env = eval { C4::Context->userenv };
+        if ($env && ref $env eq 'HASH') {
+            $reviewed_by = $env->{number} || $env->{borrowernumber} || $env->{id};
+        }
+        $reviewed_by = 'reviewer' unless defined $reviewed_by && length $reviewed_by;
+        my $note = $body->{review_note} // $c->param('review_note');
+
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::WorkClusterer;
+        my $clusterer = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::WorkClusterer->new();
+
+        my $res = $clusterer->review_batch(\@ids, action => $action,
+            reviewed_by => $reviewed_by, note => $note);
+
+        return $c->render(
+            status => 200,
+            openapi => $res,
+        );
+    } catch {
+        warn "Bibframe review_match_candidates_batch error: $_";
+        return $c->render(
+            status => 500,
+            openapi => { error => "Internal server error: $_" }
+        );
+    };
+}
+
+sub _reviewer_name {
+    my ($row) = @_;
+    my $first = $row->{reviewer_firstname};
+    my $last  = $row->{reviewer_surname};
+    my $name = join(' ', grep { defined $_ && length $_ } ($first, $last));
+    return length $name ? $name : $row->{reviewed_by};
 }
 
 # Mojolicious::Plugin::OpenAPI validates every response against openapi.yaml,
