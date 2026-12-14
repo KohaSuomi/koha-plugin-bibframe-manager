@@ -61,7 +61,7 @@ export default {
                             return '<input type="checkbox" class="cand-row-select" data-id="' + d + '" ' + checked + ' />';
                         } },
                         { data: 'id' },
-                        { data: 'match_tier', render: function (d) { var cls = d >= 9 ? 'bg-dark' : (d >= 7 ? 'bg-warning text-dark' : 'bg-success'); return '<span class="badge ' + cls + '">' + d + '</span>'; } },
+                        { data: 'match_tier', render: function (d) { var cls = d >= 9 ? 'bg-dark' : (d >= 7 ? 'bg-warning text-dark' : 'bg-success'); var tip = 'Tier ' + d + ': ' + ({1:'shared identifier + same creator',2:'same uniform title + same creator',3:'identical title, same language',4:'near-identical title, same language',6:'translation link',7:'cross-language match (review)',8:'missing creator/title (review)',11:'date conflict (review)',12:'creator not corroborated (review)',13:'free translation (linked)'}[d] || 'auto-accepted'); return '<span class="badge ' + cls + '" title="' + tip + '">' + d + '</span>'; } },
                         { data: 'relationship_type', render: function (d) { var map = { translation:'bg-info text-dark', edition:'bg-primary', freetranslation:'bg-warning text-dark', adaptation:'bg-dark', unknown:'bg-secondary' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + (d || '') + '</span>'; } },
                         { data: 'status', render: function (d) { var map = { pending:'bg-warning text-dark', accepted:'bg-success', rejected:'bg-danger', skipped:'bg-secondary', reverted:'bg-info text-dark' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + d + '</span>'; } },
                         { data: null, render: function (d, t, row) { return row.reviewer_name || row.reviewed_by || '—'; } },
@@ -321,6 +321,24 @@ export default {
                     <h2><i class="fas fa-object-group"></i> Work match candidates</h2>
                     <p>Review clustered Work pairs: auto-accepted and pending human review.</p>
                 </div>
+                <details class="mb-3">
+                    <summary class="fw-bold">How to read this table</summary>
+                    <div class="mt-2 small">
+                        <p class="mb-1"><strong>Tier</strong> = the rule that created the pair. Tiers 1–6 are auto-accepted; 7, 8, 11, 12, 13 need human review; 9 and 10 are hard blocks (never queued).</p>
+                        <ul class="mb-1">
+                            <li><strong>1</strong> shared identifier + same creator</li>
+                            <li><strong>2</strong> same uniform title + same creator</li>
+                            <li><strong>3/4</strong> identical / near-identical title, same language</li>
+                            <li><strong>6</strong> translation link (isTranslation + original language)</li>
+                            <li><strong>7</strong> cross-language, creator or title match (review)</li>
+                            <li><strong>8</strong> missing creator or title containment (review)</li>
+                            <li><strong>11</strong> title/creator match but date conflict (review)</li>
+                            <li><strong>12</strong> creator identity not corroborated (review)</li>
+                            <li><strong>13</strong> free translation (linked, not merged)</li>
+                        </ul>
+                        <p class="mb-0"><strong>Status</strong>: pending = needs review; accepted = merged or linked; rejected/skipped = left separate; reverted = merge undone.</p>
+                    </div>
+                </details>
                 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                     <select v-model="candStatus" class="form-select" style="max-width: 200px;">
                         <option value="pending">pending</option>
