@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/bibframe.css" />
 [% INCLUDE 'datatables.inc' %]
 <style>
-    .cand-work-col { max-width: 300px; white-space: normal; word-wrap: break-word; }
+    .cand-work-col { max-width: 400px; white-space: normal; word-wrap: break-word; }
 </style>
 </head>
 <body id="plugins_bibframemanager_tool" class="plugins">
