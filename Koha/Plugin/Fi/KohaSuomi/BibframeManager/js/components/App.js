@@ -1,5 +1,5 @@
 // Main App Component
-const { onMounted, ref, watch } = Vue;
+const { onMounted, ref, watch, computed } = Vue;
 import { useBibframeStore } from '../store/index.js';
 import { useEntityHelpers, useFileOperations } from '../composables/utils.js';
 import PropertySuggestions from './PropertySuggestions.js';
@@ -22,11 +22,141 @@ export default {
         const { getEntityIcon } = useEntityHelpers();
         const activeTab = ref('search');
         const canEditCatalogue = !!window.BIBFRAME_CAN_EDIT_CATALOGUE;
+    const candTable = ref(null);
+    const candDt = ref(null);
+    const candStatus = ref('pending');
+    const candFilter = ref('');
+    const selected = ref({});
+    const selectedCount = computed(() => Object.keys(selected.value).length);
 
         const handleEdit = async (biblioId) => {
             activeTab.value = 'builder';
             await store.convertRecord(biblioId);
         };
+
+        const initCandDt = () => {
+            if (candDt.value) return;
+            Vue.nextTick(() => {
+                if (!candTable.value || candDt.value) return;
+                var DT = window.dataTablesDefaults || {};
+                candDt.value = $(candTable.value).DataTable(Object.assign({}, DT, {
+                    serverSide: true,
+                    processing: true,
+                    searching: false,
+                    ajax: function (data, callback) {
+                        var params = new URLSearchParams();
+                        params.set('status', candStatus.value);
+                        params.set('limit', data.length);
+                        params.set('offset', data.start);
+                        if (candFilter.value) params.set('q', candFilter.value);
+                        fetch('/api/v1/contrib/kohasuomi/bibframe/match_candidates?' + params.toString(), { credentials: 'same-origin' })
+                            .then(function (r) { return r.json(); })
+                            .then(function (j) { callback({ draw: data.draw, recordsTotal: j.total || 0, recordsFiltered: j.total || 0, data: j.candidates || [] }); })
+                            .catch(function () { callback({ draw: data.draw, recordsTotal: 0, recordsFiltered: 0, data: [] }); });
+                    },
+                    columns: [
+                        { data: 'id', orderable: false, render: function (d, t, row) {
+                            if (row.status !== 'pending') return '';
+                            var checked = selected.value[d] ? 'checked' : '';
+                            return '<input type="checkbox" class="cand-row-select" data-id="' + d + '" ' + checked + ' />';
+                        } },
+                        { data: 'id' },
+                        { data: 'match_tier', render: function (d) { var cls = d >= 9 ? 'bg-dark' : (d >= 7 ? 'bg-warning text-dark' : 'bg-success'); return '<span class="badge ' + cls + '">' + d + '</span>'; } },
+                        { data: 'relationship_type', render: function (d) { var map = { translation:'bg-info text-dark', edition:'bg-primary', freetranslation:'bg-warning text-dark', adaptation:'bg-dark', unknown:'bg-secondary' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + (d || '') + '</span>'; } },
+                        { data: 'status', render: function (d) { var map = { pending:'bg-warning text-dark', accepted:'bg-success', rejected:'bg-danger', skipped:'bg-secondary', reverted:'bg-info text-dark' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + d + '</span>'; } },
+                        { data: null, render: function (d, t, row) { return row.reviewer_name || row.reviewed_by || '—'; } },
+                        { data: 'label_a' },
+                        { data: 'label_b' },
+                        { data: 'evidence', orderable: false, render: function (d, t, row) {
+                            window._candEvidence = window._candEvidence || {};
+                            window._candEvidence[row.id] = d || {};
+                            if (!d || (typeof d === 'object' && Object.keys(d).length === 0)) return '—';
+                            return '<button class="btn btn-sm btn-link p-0 cand-ev" data-id="' + row.id + '"><i class="fas fa-chevron-down"></i> Show</button>';
+                        } },
+                        { data: null, orderable: false, render: function (d, t, row) {
+                            if (row.status === 'pending') {
+                                return '<button class="btn btn-sm btn-success cand-act" data-id="' + row.id + '" data-action="accept" title="Accept"><i class="fas fa-check"></i></button> ' +
+                                       '<button class="btn btn-sm btn-danger cand-act" data-id="' + row.id + '" data-action="reject" title="Reject"><i class="fas fa-times"></i></button> ' +
+                                       '<button class="btn btn-sm btn-secondary cand-act" data-id="' + row.id + '" data-action="skip" title="Skip"><i class="fas fa-forward"></i></button>';
+                            } else if (row.status === 'accepted') {
+                                return '<button class="btn btn-sm btn-warning cand-act" data-id="' + row.id + '" data-action="revert" title="Revert"><i class="fas fa-undo"></i></button>';
+                            }
+                            return '—';
+                        } }
+                    ]
+                }));
+                $(candTable.value).on('click', '.cand-ev', function () {
+                    var id = $(this).data('id');
+                    var ev = (window._candEvidence && window._candEvidence[id]) || {};
+                    var row = null;
+                    try { row = candDt.value.row($(this).closest('tr')).data(); } catch (e) {}
+                    var title = 'Evidence';
+                    if (row) title += ' — ' + (row.label_a || '') + ' ↔ ' + (row.label_b || '') + ' (id ' + id + ')';
+                    else title += ' — candidate ' + id;
+                    document.querySelector('#cand-evidence-modal .modal-title').textContent = title;
+                    document.getElementById('cand-evidence-body').textContent = JSON.stringify(ev, null, 2);
+                    var modal = new bootstrap.Modal(document.getElementById('cand-evidence-modal'));
+                    modal.show();
+                });
+
+                $(candTable.value).on('click', '.cand-act', function () {
+                    var id = $(this).data('id');
+                    var action = $(this).data('action');
+                    fetch('/api/v1/contrib/kohasuomi/bibframe/match_candidates/' + id + '/review', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: action })
+                    }).then(function (r) { return r.json(); }).then(function () {
+                        if (candDt.value) candDt.value.ajax.reload();
+                    }).catch(function (err) { console.error(err); });
+                });
+
+                $(candTable.value).on('change', '.cand-row-select', function () {
+                    var id = parseInt($(this).data('id'), 10);
+                    if (this.checked) selected.value[id] = true;
+                    else delete selected.value[id];
+                    // trigger reactivity
+                    selected.value = Object.assign({}, selected.value);
+                });
+
+                $('#cand-select-all').on('change', function () {
+                    var checked = this.checked;
+                    $(candTable.value).find('.cand-row-select').each(function () {
+                        this.checked = checked;
+                        var id = parseInt($(this).data('id'), 10);
+                        if (checked) selected.value[id] = true;
+                        else delete selected.value[id];
+                    });
+                    selected.value = Object.assign({}, selected.value);
+                });
+            });
+        };
+
+        const doCandBatch = (action) => {
+            var ids = Object.keys(selected.value).map(function (x) { return parseInt(x, 10); });
+            if (!ids.length) return;
+            fetch('/api/v1/contrib/kohasuomi/bibframe/match_candidates/review_batch', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: ids.join(','), action: action })
+            }).then(function (r) { return r.json(); }).then(function () {
+                selected.value = {};
+                if (candDt.value) candDt.value.ajax.reload();
+            }).catch(function (err) { console.error(err); });
+        };
+
+        watch(activeTab, function (val, oldVal) {
+            if (oldVal === 'candidates' && candDt.value) {
+                try { candDt.value.destroy(); } catch (e) {}
+                candDt.value = null;
+            }
+            if (val === 'candidates') initCandDt();
+        });
+        watch(candStatus, function () { if (candDt.value) candDt.value.ajax.reload(); });
+        watch(candFilter, function () {
+            clearTimeout(window._candft2);
+            window._candft2 = setTimeout(function () { if (candDt.value) candDt.value.ajax.reload(); }, 300);
+        });
 
         // Re-convert the loaded record when the standard changes, so the
         // builder shows the matching entity ladder (e.g. Instance for
@@ -46,6 +176,12 @@ export default {
             getEntityIcon,
             activeTab,
             canEditCatalogue,
+            candTable,
+            candStatus,
+            candFilter,
+            selected,
+            selectedCount,
+            doCandBatch,
             handleEdit
         };
     },
@@ -185,7 +321,44 @@ export default {
                     <h2><i class="fas fa-object-group"></i> Work match candidates</h2>
                     <p>Review clustered Work pairs: auto-accepted and pending human review.</p>
                 </div>
-                <MatchCandidates />
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                    <select v-model="candStatus" class="form-select" style="max-width: 200px;">
+                        <option value="pending">pending</option>
+                        <option value="accepted">accepted</option>
+                        <option value="rejected">rejected</option>
+                        <option value="skipped">skipped</option>
+                        <option value="reverted">reverted</option>
+                    </select>
+                    <div class="input-group" style="max-width: 320px;">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input v-model="candFilter" type="text" class="form-control" placeholder="Search by name or ID..." />
+                    </div>
+                    <div class="ms-auto d-flex gap-2" v-if="selectedCount">
+                        <span class="align-self-center fw-bold">Selected {{ selectedCount }}</span>
+                        <button class="btn btn-sm btn-success" @click="doCandBatch('accept')"><i class="fas fa-check"></i> Accept</button>
+                        <button class="btn btn-sm btn-danger" @click="doCandBatch('reject')"><i class="fas fa-times"></i> Reject</button>
+                        <button class="btn btn-sm btn-secondary" @click="doCandBatch('skip')"><i class="fas fa-forward"></i> Skip</button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table ref="candTable" class="table table-striped table-bordered">
+                        <thead>
+                            <tr>
+                                <th><input type="checkbox" id="cand-select-all" /></th>
+                                <th>ID</th>
+                                <th>Tier</th>
+                                <th>Relationship</th>
+                                <th>Status</th>
+                                <th>Reviewer</th>
+                                <th>Work A</th>
+                                <th>Work B</th>
+                                <th>Evidence</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
             </div>
 
             <div v-if="activeTab === 'search'">
