@@ -392,6 +392,8 @@ sub backfill_evidence {
         "SELECT id, resource_a_id, resource_b_id, match_evidence
          FROM work_match_candidates
          WHERE match_evidence IS NULL
+            OR match_evidence = ''
+            OR JSON_TYPE(match_evidence) = 'NULL'
             OR JSON_UNQUOTE(match_evidence) = '{}'
             OR JSON_UNQUOTE(match_evidence) = 'null'"
     );
@@ -405,6 +407,25 @@ sub backfill_evidence {
     my $updated = 0;
     my $skipped = 0;
     for my $r (@rows) {
+        # Only touch rows whose evidence is genuinely missing/empty.
+        my $needs = 0;
+        if (!defined $r->{match_evidence} || $r->{match_evidence} eq '') {
+            $needs = 1;
+        } else {
+            my $dec = eval { JSON::decode_json($r->{match_evidence}) };
+            if ($@) {
+                $needs = 1;
+            } elsif (!defined $dec) {
+                $needs = 1;
+            } elsif (ref $dec eq 'HASH' && !%$dec) {
+                $needs = 1;
+            }
+        }
+        unless ($needs) {
+            $skipped++;
+            next;
+        }
+
         my $wa = $self->_load_work_by_id($r->{resource_a_id});
         my $wb = $self->_load_work_by_id($r->{resource_b_id});
         unless ($wa && $wb) {

@@ -38,6 +38,8 @@ if ($report) {
     my ($n) = $dbh->selectrow_array(
         "SELECT COUNT(*) FROM work_match_candidates
          WHERE match_evidence IS NULL
+            OR match_evidence = ''
+            OR JSON_TYPE(match_evidence) = 'NULL'
             OR JSON_UNQUOTE(match_evidence) = '{}'
             OR JSON_UNQUOTE(match_evidence) = 'null'"
     );
