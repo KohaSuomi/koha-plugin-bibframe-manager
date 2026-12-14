@@ -4,6 +4,9 @@
 [% INCLUDE 'doc-head-close.inc' %]
 <link rel="stylesheet" href="[% PLUGIN_PATH %]/css/bibframe.css" />
 [% INCLUDE 'datatables.inc' %]
+<style>
+    .cand-work-col { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
 </head>
 <body id="plugins_bibframemanager_tool" class="plugins">
 [% WRAPPER 'header.inc' %]
