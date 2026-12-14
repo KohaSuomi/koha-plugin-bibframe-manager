@@ -284,7 +284,24 @@ sub _insert_candidate {
     my ($self, $a, $b, $decision, $status, $note) = @_;
 
     my $dbh = $self->dbh;
-    my $evidence_json = eval { JSON->new->canonical->encode($decision->{evidence}) } || '{}';
+
+    # Encode the evidence payload. A silent fallback to '{}' (the previous
+    # behaviour) hid the real reason a row ended up with no evidence, so log
+    # any failure instead of swallowing it.
+    my $evidence_json;
+    eval {
+        unless (ref($decision->{evidence}) eq 'HASH') {
+            die "decision evidence is not a HASH (got " . (ref($decision->{evidence}) || 'undef') . ")";
+        }
+        $evidence_json = JSON->new->canonical->encode($decision->{evidence});
+        1;
+    } or do {
+        warn "WorkClusterer evidence encode failed for pair "
+            . ($a->{id} // '?') . ":" . ($b->{id} // '?')
+            . " (tier " . ($decision->{tier} // '?') . "): $@\n";
+        $evidence_json = '{}';
+    };
+    $evidence_json = '{}' unless defined $evidence_json;
 
     my $sql;
     if ($status eq 'accepted') {
@@ -350,6 +367,75 @@ sub _load_works {
         push @works, $row;
     }
     return \@works;
+}
+
+sub _load_work_by_id {
+    my ($self, $id) = @_;
+    return undef unless defined $id && $id =~ /^\d+$/;
+    my $dbh = $self->dbh;
+    my $sth = $dbh->prepare(
+        "SELECT id, uri, biblio_id, label, label_normalized
+         FROM record_resources WHERE id = ? AND resource_type = 'Work'"
+    );
+    $sth->execute($id);
+    return $sth->fetchrow_hashref();
+}
+
+# Recompute and store match_evidence for rows that were written without it.
+# Useful for repairing historical rows; does not change any other column.
+sub backfill_evidence {
+    my ($self, %opts) = @_;
+    my $dry_run = $opts{dry_run} ? 1 : 0;
+    my $dbh = $self->dbh;
+
+    my $sth = $dbh->prepare(
+        "SELECT id, resource_a_id, resource_b_id, match_evidence
+         FROM work_match_candidates
+         WHERE match_evidence IS NULL
+            OR JSON_UNQUOTE(match_evidence) = '{}'
+            OR JSON_UNQUOTE(match_evidence) = 'null'"
+    );
+    $sth->execute();
+
+    my @rows;
+    while (my $r = $sth->fetchrow_hashref()) {
+        push @rows, $r;
+    }
+
+    my $updated = 0;
+    my $skipped = 0;
+    for my $r (@rows) {
+        my $wa = $self->_load_work_by_id($r->{resource_a_id});
+        my $wb = $self->_load_work_by_id($r->{resource_b_id});
+        unless ($wa && $wb) {
+            $skipped++;
+            next;
+        }
+        my $sa = $self->_signals($wa);
+        my $sb = $self->_signals($wb);
+        my $ev = $self->_evidence($sa, $sb);
+        my $json = eval { JSON->new->canonical->encode($ev) };
+        if ($@ || !defined $json) {
+            warn "WorkClusterer backfill: encode failed for candidate "
+                . $r->{id} . ": " . ($@ || 'undef') . "\n";
+            $skipped++;
+            next;
+        }
+        unless ($dry_run) {
+            $dbh->do(
+                "UPDATE work_match_candidates SET match_evidence = ? WHERE id = ?",
+                undef, $json, $r->{id}
+            );
+        }
+        $updated++;
+    }
+
+    return {
+        examined => scalar(@rows),
+        updated  => $updated,
+        skipped  => $skipped,
+        dry_run  => $dry_run ? 1 : 0,
+    };
 }
 
 sub _signals {
@@ -675,26 +761,39 @@ sub _is_free_translation_explicit {
 
 sub _evidence {
     my ($self, $a, $b) = @_;
+    # Build a strictly JSON-safe payload: every value is either undef, a
+    # scalar, or an array of scalars. This prevents a single odd value from
+    # making the whole evidence blob unencodable.
+    my $str = sub { defined $_[0] ? "$_[0]" : undef };
+    my $names = sub {
+        my ($creators) = @_;
+        my @out;
+        for my $c (@{ $creators || [] }) {
+            next unless ref $c eq 'HASH';
+            push @out, (defined $c->{name} ? "$c->{name}" : '');
+        }
+        return \@out;
+    };
     return {
-        title_a            => $a->{title},
-        title_b            => $b->{title},
-        title_normalized_a => $a->{title_normalized},
-        title_normalized_b => $b->{title_normalized},
-        uniform_title_a    => $a->{uniform_title},
-        uniform_title_b    => $b->{uniform_title},
-        language_a         => $a->{language},
-        language_b         => $b->{language},
-        original_language_a => $a->{original_language},
-        original_language_b => $b->{original_language},
-        is_translation_a   => $a->{is_translation},
-        is_translation_b   => $b->{is_translation},
-        work_type_a        => $a->{work_type},
-        work_type_b        => $b->{work_type},
-        creators_a         => [ map { $_->{name} } @{ $a->{creators} } ],
-        creators_b         => [ map { $_->{name} } @{ $b->{creators} } ],
-        shared_identifier  => $self->_shared_identifier($a, $b),
-        publication_date_a => $a->{publication_date},
-        publication_date_b => $b->{publication_date},
+        title_a             => $str->($a->{title}),
+        title_b             => $str->($b->{title}),
+        title_normalized_a  => $str->($a->{title_normalized}),
+        title_normalized_b  => $str->($b->{title_normalized}),
+        uniform_title_a     => $str->($a->{uniform_title}),
+        uniform_title_b     => $str->($b->{uniform_title}),
+        language_a          => $str->($a->{language}),
+        language_b          => $str->($b->{language}),
+        original_language_a => $str->($a->{original_language}),
+        original_language_b => $str->($b->{original_language}),
+        is_translation_a    => ($a->{is_translation} ? 1 : 0),
+        is_translation_b    => ($b->{is_translation} ? 1 : 0),
+        work_type_a         => $str->($a->{work_type}),
+        work_type_b         => $str->($b->{work_type}),
+        creators_a          => $names->($a->{creators}),
+        creators_b          => $names->($b->{creators}),
+        shared_identifier   => $str->($self->_shared_identifier($a, $b)),
+        publication_date_a  => $str->($a->{publication_date}),
+        publication_date_b  => $str->($b->{publication_date}),
     };
 }
 

@@ -648,9 +648,14 @@ sub match_candidates {
 
         my @candidates;
         while (my $row = $sth->fetchrow_hashref()) {
-            my $evidence = {};
+            my $evidence;
             if (defined $row->{match_evidence} && length $row->{match_evidence}) {
-                $evidence = eval { JSON::decode_json($row->{match_evidence}) } || {};
+                $evidence = eval { JSON::decode_json($row->{match_evidence}) };
+                if ($@) {
+                    warn "Bibframe match_candidates: failed to decode match_evidence "
+                        . "for candidate " . ($row->{id} // '?') . ": $@";
+                    $evidence = undef;
+                }
             }
             push @candidates, {
                 id                => $row->{id} + 0,
