@@ -65,8 +65,18 @@ export default {
                         { data: 'relationship_type', render: function (d) { var map = { translation:'bg-info text-dark', edition:'bg-primary', freetranslation:'bg-warning text-dark', adaptation:'bg-dark', unknown:'bg-secondary' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + (d || '') + '</span>'; } },
                         { data: 'status', render: function (d) { var map = { pending:'bg-warning text-dark', accepted:'bg-success', rejected:'bg-danger', skipped:'bg-secondary', reverted:'bg-info text-dark' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + d + '</span>'; } },
                         { data: null, render: function (d, t, row) { return row.reviewer_name || row.reviewed_by || '—'; } },
-                        { data: 'label_a', width: '400px', className: 'cand-work-col' },
-                        { data: 'label_b', width: '400px', className: 'cand-work-col' },
+                        { data: null, width: '400px', className: 'cand-work-col', render: function (d, t, row) {
+                            var label = row.label_a || '';
+                            var m = (row.uri_a || '').match(/bibframe\/(\d+)/);
+                            if (m) return '<a href="/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + m[1] + '" target="_blank">' + label + '</a>';
+                            return label;
+                        } },
+                        { data: null, width: '400px', className: 'cand-work-col', render: function (d, t, row) {
+                            var label = row.label_b || '';
+                            var m = (row.uri_b || '').match(/bibframe\/(\d+)/);
+                            if (m) return '<a href="/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + m[1] + '" target="_blank">' + label + '</a>';
+                            return label;
+                        } },
                         { data: 'evidence', orderable: false, render: function (d, t, row) {
                             window._candEvidence = window._candEvidence || {};
                             window._candEvidence[row.id] = d || {};
