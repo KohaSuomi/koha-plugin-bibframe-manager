@@ -65,8 +65,8 @@ export default {
                         { data: 'relationship_type', render: function (d) { var map = { translation:'bg-info text-dark', edition:'bg-primary', freetranslation:'bg-warning text-dark', adaptation:'bg-dark', unknown:'bg-secondary' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + (d || '') + '</span>'; } },
                         { data: 'status', render: function (d) { var map = { pending:'bg-warning text-dark', accepted:'bg-success', rejected:'bg-danger', skipped:'bg-secondary', reverted:'bg-info text-dark' }; var cls = map[d] || 'bg-secondary'; return '<span class="badge ' + cls + '">' + d + '</span>'; } },
                         { data: null, render: function (d, t, row) { return row.reviewer_name || row.reviewed_by || '—'; } },
-                        { data: 'label_a', width: '200px', className: 'text-truncate cand-work-col' },
-                        { data: 'label_b', width: '200px', className: 'text-truncate cand-work-col' },
+                        { data: 'label_a', width: '300px', className: 'cand-work-col' },
+                        { data: 'label_b', width: '300px', className: 'cand-work-col' },
                         { data: 'evidence', orderable: false, render: function (d, t, row) {
                             window._candEvidence = window._candEvidence || {};
                             window._candEvidence[row.id] = d || {};
