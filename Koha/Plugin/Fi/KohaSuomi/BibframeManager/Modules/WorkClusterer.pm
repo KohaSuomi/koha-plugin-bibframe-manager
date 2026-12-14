@@ -364,6 +364,11 @@ sub _load_works {
 
     my @works;
     while (my $row = $sth->fetchrow_hashref()) {
+        # Skip component-part (analytic) Works: their URIs carry a
+        # "#Work773-..." (or similar "#WorkNNN") fragment, as opposed to
+        # host Works which end in "#Work". Clustering component parts as if
+        # they were host Works produced spurious tier-8 candidates.
+        next if defined $row->{uri} && $row->{uri} =~ /#Work\d/;
         push @works, $row;
     }
     return \@works;
