@@ -650,7 +650,18 @@ sub match_candidates {
         while (my $row = $sth->fetchrow_hashref()) {
             my $evidence;
             if (defined $row->{match_evidence} && length $row->{match_evidence}) {
-                $evidence = eval { JSON::decode_json($row->{match_evidence}) };
+                my $raw = $row->{match_evidence};
+                $evidence = eval {
+                    # DBD::mysql may return either a byte string or a
+                    # character (UTF-8 flagged) string depending on
+                    # mysql_enable_utf8. JSON::decode_json expects raw
+                    # bytes, so pick the right decoder for each case.
+                    if (utf8::is_utf8($raw)) {
+                        JSON->new->utf8(0)->decode($raw);
+                    } else {
+                        JSON::decode_json($raw);
+                    }
+                };
                 if ($@) {
                     warn "Bibframe match_candidates: failed to decode match_evidence "
                         . "for candidate " . ($row->{id} // '?') . ": $@";

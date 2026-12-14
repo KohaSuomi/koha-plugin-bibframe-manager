@@ -412,7 +412,14 @@ sub backfill_evidence {
         if (!defined $r->{match_evidence} || $r->{match_evidence} eq '') {
             $needs = 1;
         } else {
-            my $dec = eval { JSON::decode_json($r->{match_evidence}) };
+            my $raw = $r->{match_evidence};
+            my $dec = eval {
+                if (utf8::is_utf8($raw)) {
+                    JSON->new->utf8(0)->decode($raw);
+                } else {
+                    JSON::decode_json($raw);
+                }
+            };
             if ($@) {
                 $needs = 1;
             } elsif (!defined $dec) {
