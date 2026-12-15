@@ -1,6 +1,6 @@
 # Hybrid Plan: Combining Format-Agnostic Storage with Typed Performance
 
-**Date:** 2026-08-17
+**Date:** 2026-12-15
 **Status:** Design Document
 **Author:** Johanna Räisä (assisted by opencode/big-pickle LLM)
 **Source:** `ANALYSIS_FORMAT_AGNOSTIC_SCHEMA.md` (Plan B) + `ANALYSIS_BIBFRAME_TABLE_STRUCTURE.md` (Plan A)
@@ -37,7 +37,7 @@ Plan A (typed columns) is fast but rigid. Plan B (EAV) is flexible but slow. The
 ├─────────────────────────────────────────────────────────┤
 │              SUMMARY LAYER (Plan A-style)                │
 │  record_work_summary    (title, language, date)         │
-│  record_manif_summary   (publisher, format, identifiers)│
+│  record_instance_summary (publisher, format, identifiers)│
 │  record_component_parts (host ↔ component linking)      │
 │  record_agent_summary   (name, role counts)             │
 ├─────────────────────────────────────────────────────────┤
@@ -58,7 +58,7 @@ Plan A (typed columns) is fast but rigid. Plan B (EAV) is flexible but slow. The
 | Layer | Source | Purpose |
 |-------|--------|---------|
 | **Canonical Storage** | `record_resources`, `record_properties`, `record_links` | Format-agnostic source of truth. Any format can be stored and exported. |
-| **Summary Tables** | `record_work_summary`, `record_manif_summary` | Fast reads for common queries. Derived from canonical storage. |
+| **Summary Tables** | `record_work_summary`, `record_instance_summary` | Fast reads for common queries. Derived from canonical storage. |
 | **Component Parts** | `record_component_parts` | Specialized table for MARC21 773/774 ↔ BIBFRAME partOf/hasPart linking. |
 | **Format Mappings** | `record_format_mappings` | Per-format serialized representations (MARC21, BIBFRAME RDF). |
 | **Graphs** | `record_graphs`, `record_graph_resources` | Groups resources into coherent bibliographic descriptions. |
@@ -74,7 +74,7 @@ canonical stored form**. Expressions are **derived, never persisted**:
 - A merged cluster is a `record_resources` row of type `Work`, plus its Instances
   tagged with `language` / `languageOfExpression` and `isTranslation` properties.
 - The 4-level WEMI Expression level is computed **on demand** — via
-  `Bibframe::derive_wemi_from_loc` on BFFI export (Phase 11b) and in the `wemi-4`
+  `Modules/BFFIProjector.pm` on BFFI export (Phase 11b) and in the `wemi-4`
   Elasticsearch model (Phase 12). It is never written to `record_resources`
   (even though the `Expression` value exists in the `resource_type` ENUM).
 - The RDA relationship "these two translations are expressions of one Work" is
@@ -216,12 +216,15 @@ CREATE TABLE record_work_summary (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
 
-### record_manif_summary
+### record_instance_summary
 
 ```sql
 -- Rebuilt from record_resources + record_properties
--- Provides fast access to Manifestation-level data
-CREATE TABLE record_manif_summary (
+-- Provides fast access to Instance-level data.
+-- The LoC BIBFRAME 3-level model is the canonical stored model
+-- (Work -> Instance -> Item), so the physical-entity summary is keyed on
+-- Instance rather than Manifestation.
+CREATE TABLE record_instance_summary (
     id                  BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     resource_id         BIGINT UNSIGNED NOT NULL,  -- FK to record_resources.id
     work_resource_id    BIGINT UNSIGNED,           -- FK to record_resources.id (Work)
@@ -232,10 +235,14 @@ CREATE TABLE record_manif_summary (
     publication_date    VARCHAR(128),
     publication_date_sort DATE,
 
-    manifestation_type  VARCHAR(128),  -- 'Print', 'Electronic', 'Microform'
+    instance_type       VARCHAR(128),
     media_type          VARCHAR(128),
     carrier_type        VARCHAR(128),
     extent              VARCHAR(512),
+
+    -- Standard numbers (ISBN, ISSN, control numbers, ...), each entry holding
+    -- its value plus the assigner/qualifier recorded alongside it.
+    identifiers         JSON,
 
     created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -245,7 +252,7 @@ CREATE TABLE record_manif_summary (
     KEY (biblio_id),
     KEY (publication_date_sort),
     KEY (publisher_name(191)),
-    KEY (manifestation_type),
+    KEY (instance_type),
     KEY (carrier_type),
     CONSTRAINT fk_ms_resource FOREIGN KEY (resource_id) REFERENCES record_resources(id) ON DELETE CASCADE,
     CONSTRAINT fk_ms_work FOREIGN KEY (work_resource_id) REFERENCES record_resources(id) ON DELETE SET NULL
@@ -873,7 +880,7 @@ The `config/es_mapping.yaml` `model:` key selects the document model:
 - **`wemi-4`** — same flattening, plus a derived `expressions` array under
   `work`. The Expression level is computed **at index time** by feeding the
   stored LoC triples (`BibframeGenerator->generate_triples`) into
-  `Bibframe::derive_wemi_from_loc`; it is never persisted. LoC 3-level stays
+  `Modules/BFFIProjector.pm`; it is never persisted. LoC 3-level stays
   canonical.
 - **`loc-raw`** — one document per stored LoC entity (Work, Instance, Agent,
   Topic, ...), `_id` = resource URI, preserving the original BIBFRAME entity
@@ -985,7 +992,7 @@ query side is a small addition on top.
 MARC21 Record ──→ MARC Parser ──┐
                                  ├──→ Semantic Normalizer ──→ record_resources ──┬──→ Summary Rebuilder ──→ Summary Tables
 BIBFRAME RDF ───→ RDF Parser ───┘    (dedup, extract,       record_properties     │                         record_work_summary
-                                      link entities)        record_links          │                         record_manif_summary
+                                      link entities)        record_links          │                         record_instance_summary
                                                                                 │                         record_agent_summary
                                                                                 │
                                                                                 ├──→ Work Clusterer ──→ merge Expressions ──→ work_match_candidates
@@ -1031,7 +1038,7 @@ BIBFRAME RDF ───→ RDF Parser ───┘    (dedup, extract,       reco
 
 4. **Export to BIBFRAME (LoC 3-level):** `Modules/BibframeGenerator.pm` reads core tables and builds LoC 3-level RDF triples from `record_resources` + `record_properties` + `record_links` (Phase 11a).
 
-5. **Export to BFFI (4-level WEMI):** `Modules/BFFIGenerator.pm` feeds the BibframeGenerator LoC 3-level triples through `Bibframe::derive_wemi_from_loc` to derive the Work → Expression → Manifestation → Item graph on export. The Expression level is derived on demand and never persisted (Phase 11b).
+5. **Export to BFFI (4-level WEMI):** `Modules/BFFIGenerator.pm` feeds the BibframeGenerator LoC 3-level triples through `Modules/BFFIProjector.pm` (ontology-driven, closed-namespace projection via `config/bffi_rename.yaml`) to derive the Work → Expression → Manifestation → Item graph on export. `Bibframe::derive_wemi_from_loc` is retained for backward compatibility. The Expression level is derived on demand and never persisted (Phase 11b).
 
 ---
 
@@ -1085,11 +1092,11 @@ JOIN record_agent_summary a ON /* via record_links */
 WHERE a.name_normalized LIKE '%hakulinen%';
 ```
 
-### "Find all Manifestations published in Helsinki in 2024" (fast — uses summary tables)
+### "Find all Instances published in Helsinki in 2024" (fast — uses summary tables)
 
 ```sql
 SELECT m.id, m.resource_id, m.biblio_id
-FROM record_manif_summary m
+FROM record_instance_summary m
 WHERE m.publication_place = 'Helsinki'
   AND m.publication_date_sort >= '2024-01-01'
   AND m.publication_date_sort < '2025-01-01';
@@ -1160,7 +1167,7 @@ LIMIT 20;
 | Phase | What | Description |
 |-------|------|-------------|
 | 1 | Core tables DDL | Create `record_resources`, `record_properties`, `record_links` |
-| 2 | Summary tables DDL | Create `record_work_summary`, `record_manif_summary`, `record_agent_summary` |
+| 2 | Summary tables DDL | Create `record_work_summary`, `record_instance_summary`, `record_agent_summary` |
 | 3 | Component parts DDL | Create `record_component_parts` |
 | 4 | Format mappings DDL | Create `record_format_mappings`, `record_graphs`, `record_graph_resources` |
 | 5 | Install/upgrade hooks | Add DDL to `BibframeManager.pm` `install()` and `upgrade()` |
@@ -1170,11 +1177,11 @@ LIMIT 20;
 | 9 | Component parts sync | `Modules/ComponentPartsSync.pm` — populate `record_component_parts` from `record_links`. `sync_all()` rebuilds from all containment links; `sync_for_resource($id)` rebuilds rows where a resource is component or host. Handles `partOf` (component→host), `hasPart` (host→component, stored canonically as component→host) and `supplement`/`supplementTo`. Host reference metadata (title, uri, issn, control-number, volume, label, source MARC tag) copied from `record_links.properties_json`. Integrated into `SemanticStore._rebuild_summaries`. |
 | 10 | MARC21 generator | `Modules/MarcGenerator.pm` — semantic store → MARC21. Returns the authoritative saved MARC copy from `record_format_mappings.format_name='marc21'`, falling back to Koha `biblio_metadata`. `SemanticStore::get_record` + `_save_format_mapping` persist/read the copy. |
 | 11a | LoC BIBFRAME generator | `Modules/BibframeGenerator.pm` — reads core tables (`record_resources`/`record_properties`/`record_links`) and emits LoC 3-level (Work → Instance → Item) RDF triples. Default export standard. |
-| 11b | BFFI 4-level WEMI generator | `Modules/BFFIGenerator.pm` — derives the 4-level WEMI (Work → Expression → Manifestation → Item) from the stored LoC 3-level graph via `Bibframe::derive_wemi_from_loc` on BFFI export only. Expression is never persisted. |
-| 12 | Elasticsearch sync | `Modules/SearchIndex.pm` — builds `record_entities` documents from summary + core tables (work/agents/manifestation/component_parts/suggest) and syncs to ES. The BIBFRAME→document field mapping is declarative: `config/es_mapping.yaml` (loaded by `Modules/Esmapping.pm`) maps semantic storage shapes onto doc fields, so SearchIndex is data-driven rather than hardcoded. Plugin-specific config (decoupled from Koha's ES), read from the `bibframe_manager` koha-conf.xml stanza / `BIBFRAME_ES_*` env / constructor args. Sync is off by default (`es_enabled`), so the external ES dependency never breaks ordinary storage. **Configurable document models** via the `es_mapping.yaml` `model:` selector: `loc-3` (default, one flattened doc per biblio), `wemi-4` (adds a derived `expressions` array under `work`, computed at index time via `Bibframe::derive_wemi_from_loc` from the stored LoC triples — Expression is never persisted, LoC 3-level stays canonical), and `loc-raw` (one doc per stored LoC entity, `_id` = resource URI; via `build_documents`). Index names are namespaced per model (`<index_prefix>_<model>`): `bibframe_entities_loc-3` / `_wemi-4` / `_loc-raw`, and an explicitly configured `es_index` is used verbatim. API: `ensure_index`, `build_document`, `build_documents`, `index_document`, `index_biblios`, `delete_document`, `rebuild_all`, `sync_biblio`; integrated into `SemanticStore._sync_search_index`; cronjob `cronjobs/sync_search_index.pl` (`--all/--biblionumber/--file/--range/--index/--delete/--model`). |
+| 11b | BFFI 4-level WEMI generator | `Modules/BFFIGenerator.pm` — derives the 4-level WEMI (Work → Expression → Manifestation → Item) from the stored LoC 3-level graph on BFFI export only. Projection is now performed by `Modules/BFFIProjector.pm`, an ontology-driven closed-namespace projector driven by `config/bffi_rename.yaml` (generated from `config/lkd.rdf` by `tools/generate_bffi_rename.pl`, with `--check` for drift). `Bibframe::derive_wemi_from_loc` is retained for backward compatibility. Expression is never persisted. |
+| 12 | Elasticsearch sync | `Modules/SearchIndex.pm` — builds `record_entities` documents from summary + core tables (work/agents/manifestation/component_parts/suggest) and syncs to ES. The BIBFRAME→document field mapping is declarative: `config/es_mapping.yaml` (loaded by `Modules/Esmapping.pm`) maps semantic storage shapes onto doc fields, so SearchIndex is data-driven rather than hardcoded. Plugin-specific config (decoupled from Koha's ES), read from the `bibframe_manager` koha-conf.xml stanza / `BIBFRAME_ES_*` env / constructor args. Sync is off by default (`es_enabled`), so the external ES dependency never breaks ordinary storage. **Configurable document models** via the `es_mapping.yaml` `model:` selector: `loc-3` (default, one flattened doc per biblio), `wemi-4` (adds a derived `expressions` array under `work`, computed at index time via `Modules/BFFIProjector.pm` from the stored LoC triples — Expression is never persisted, LoC 3-level stays canonical), and `loc-raw` (one doc per stored LoC entity, `_id` = resource URI; via `build_documents`). Index names are namespaced per model (`<index_prefix>_<model>`): `bibframe_entities_loc-3` / `_wemi-4` / `_loc-raw`, and an explicitly configured `es_index` is used verbatim. API: `ensure_index`, `build_document`, `build_documents`, `index_document`, `index_biblios`, `delete_document`, `rebuild_all`, `sync_biblio`; integrated into `SemanticStore._sync_search_index`; cronjob `cronjobs/sync_search_index.pl` (`--all/--biblionumber/--file/--range/--index/--delete/--model`). |
 | 13 | API updates | `Modules/SummaryReader.pm` — reads the API's fast side from the typed summary tables (`record_work_summary`, `record_instance_summary`, `record_agent_summary`) instead of `biblio_metadata`. `get_for_biblio($biblio_id)` → work + instances + agents; `get_work_for_biblio`, `get_work`, `get_instances_for_biblio`, `get_instance`, `get_agents_for_work` (agents joined via `record_links` creator/contributor with role aut/ctb). Served by `BibframeController::summary` (`GET /bibframe/summary?biblio_id`) added to `openapi.yaml`. |
 | 14 | Match candidate DDL | Create `sql/05_work_clustering.sql` (wired into `install()` / `upgrade()` / `uninstall()`) with `work_match_candidates`, `relationship_type` ENUM incl. `freetranslation` |
-| 15 | Clustering engine | `Modules/WorkClusterer.pm` — deterministic rules 1–13 (incl. adaptation, work_type, date, creator-authority gates, free-translation designator) auto-merge or route to review |
+| 15 | Clustering engine | `Modules/WorkClusterer.pm` — deterministic rules 1–13 (incl. adaptation, work_type, date, creator-authority gates, free-translation designator) auto-merge or route to review. Component-part (analytic) Works whose URIs carry a `#WorkNNN` fragment are excluded from clustering (`_load_works`) so they are not treated as host Works. |
 | 16 | Review queue UI | Controller + template for batch human review of `work_match_candidates` (relationship_type, work_type, adaptation action, **free translation → link as related Work**) |
 | 17 | Merge materialization | Accept → create/reuse Work, link Expressions, rebuild summaries; support un-merge reversal |
 | 18 | External original lookup | `Modules/ExternalOriginal.pm` — query external sources (OCLC/LOC/Fennica) for rule-4 originals; surface matches in review queue |
@@ -1185,6 +1192,8 @@ LIMIT 20;
 | 23 | Search results UI | Vue search results component with free-text input, result cards, facet sidebar (language, subject, date range), "View BIBFRAME" deep-link to entity editor. |
 | 24 | Koha search bridge | `intranet_client_js` / `opac_client_js` hook injecting per-biblio "BIBFRAME" links into Koha's search results and detail pages. Deep-link param in `tool.tt` for auto-loading via `/bibframe/summary`. |
 | 25 | XSLT result storage | Persist XSLT-converted BIBFRAME into the semantic store: per-record `Bibframe::convert_record_with_xslt` → `rdf_to_triples` → `SemanticStore::store_bibframe_rdf` (adds `replace` for idempotent re-runs). Triggers: `convert_marc_to_bibframe.pl --store`, `POST /bibframe/convert save_to_db`, plugin tool "Save to Database". Cross-record Instance→Work matching stays with the clustering engine (Phases 15–17). |
+| 26 | Auto-convert on biblio save | Automatically convert a MARC record to BIBFRAME when Koha saves it. Implemented via the `after_biblio_action` plugin hook (`create`/`modify`/`delete`): load the biblio's MARC record, run `Bibframe::convert_record_with_xslt` → `rdf_to_triples` → `SemanticStore::store_bibframe_rdf` with `replace => 1`, and remove the stored graph on delete. Guarded by a feature flag (`BIBFRAME_AUTO_CONVERT_ON_SAVE` / plugin data `auto_convert_on_save`, default off) and an escape hatch (`BIBFRAME_SKIP_AUTO_CONVERT`). Failures are logged and never abort the Koha save. Optional item sync via `SemanticStore::store_items_from_koha`. Bibframe-first (manual) records are protected from overwrite via `source_format` provenance (`marc-xslt` vs `manual`). |
+| 27 | Ontology-driven BFFI projection | `Modules/BFFIProjector.pm` — closed-namespace projector that renames the stored LoC BIBFRAME graph to BFFI using the ontology-derived table `config/bffi_rename.yaml` (classes, properties, subproperties, value vocabularies). Minted URIs, axis split by type, reified `bffi:Contribution` nodes, `bffi:aap` on all axes, identifier routing to `bffi:identifier`/`bffi:source`, referenced-resource sub-graphs. `tools/generate_bffi_rename.pl` regenerates the table from `config/lkd.rdf` (`--check` detects drift). Store `#`-fragment `bf:`/`bflc:` predicate URIs are normalised to the ontology `/` form so properties are recognised. Wired into `BFFIGenerator`, `SearchIndex` and the conversion controller; `Bibframe::derive_wemi_from_loc` retained for backward compat. Tests: `t/bffi_projection.t`, `t/bffi_marc_roundtrip.t`. Design notes: `docs/BFFI_VS_SEMANTIC_STORE.md`. |
 
 ---
 
