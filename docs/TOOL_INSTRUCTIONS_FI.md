@@ -80,7 +80,7 @@ Saatavilla hakutuloksista (*View details*) tai `?detail=N`-URL-parametrilla
 
 ## Record builder (Tietueen rakentaja)
 
-Rakenna Bibframe-tietue tyhjästä tai muokkaa hakemistosta ladattua tietuetta
+Rakenna Bibframe-tietue tyhjästä tai muokkaa hakutuloksista ladattua tietuetta
 ja vie se Turtle-, JSON-LD-, N-Triples- tai RDF/XML-muodossa.
 
 - **Asetukset**:
