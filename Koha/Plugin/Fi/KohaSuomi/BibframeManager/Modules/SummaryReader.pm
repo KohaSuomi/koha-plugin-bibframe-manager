@@ -74,10 +74,59 @@ sub get_for_biblio {
     }
 
     return {
-        work      => $work || {},
-        instances => $instances,
-        agents    => \@agents,
+        work            => $work || {},
+        instances       => $instances,
+        agents          => \@agents,
+        component_parts => $self->get_component_parts_for_biblio($biblio_id),
     };
+}
+
+=head2 get_component_parts_for_biblio
+
+    my $parts = $reader->get_component_parts_for_biblio($biblio_id);
+
+Returns an arrayref of component-part rows involving this biblio, either as
+host or as component. Each entry has component_title, host_title, host_issn,
+volume, relationship_type, component_biblio_id, host_biblio_id.
+
+=cut
+
+sub get_component_parts_for_biblio {
+    my ($self, $biblio_id) = @_;
+
+    return [] unless $biblio_id;
+
+    my $sth = $self->dbh->prepare(
+        "SELECT cp.relationship_type, cp.relationship_label, cp.volume,
+                cp.host_title, cp.host_issn, cp.host_control_number,
+                cr.biblio_id AS component_biblio_id,
+                hr.biblio_id AS host_biblio_id,
+                cr.label AS component_label,
+                hr.label AS host_label
+         FROM record_component_parts cp
+         LEFT JOIN record_resources cr ON cr.id = cp.component_resource_id
+         LEFT JOIN record_resources hr ON hr.id = cp.host_resource_id
+         WHERE cr.biblio_id = ? OR hr.biblio_id = ?
+         ORDER BY cp.id"
+    );
+    $sth->execute($biblio_id, $biblio_id);
+
+    my @parts;
+    while (my $row = $sth->fetchrow_hashref()) {
+        push @parts, {
+            relationship_type   => $row->{relationship_type},
+            relationship_label  => $row->{relationship_label},
+            volume             => $row->{volume},
+            host_title         => $row->{host_title} || $row->{host_label},
+            host_issn          => $row->{host_issn},
+            host_control_number => $row->{host_control_number},
+            component_title    => $row->{component_label} || $row->{host_title},
+            component_biblio_id => $row->{component_biblio_id},
+            host_biblio_id     => $row->{host_biblio_id},
+        };
+    }
+    $sth->finish;
+    return \@parts;
 }
 
 =head2 get_work_for_biblio

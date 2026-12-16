@@ -46,6 +46,7 @@ export default {
                 const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + encodeURIComponent(bid), { credentials: 'same-origin' });
                 if (!res.ok) throw new Error('Failed to load linked data (' + res.status + ')');
                 detail.value = await res.json();
+                componentParts.value = (detail.value && detail.value.component_parts) ? detail.value.component_parts : [];
                 await fetchTriples(bid, standard.value);
             } catch (e) {
                 error.value = e.message || String(e);
@@ -114,6 +115,24 @@ export default {
                             {{ a.name }}<span v-if="a.role"> ({{ a.role }})</span>
                         </li>
                     </ul>
+                </div>
+
+                <div v-if="componentParts && componentParts.length" class="mt-3">
+                    <h6>Component parts ({{ componentParts.length }})</h6>
+                    <ol class="mb-0">
+                        <li v-for="(cp, i) in componentParts" :key="i">
+                            <a v-if="cp.component_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.component_biblio_id" target="_blank">{{ cp.component_title || cp.host_title || 'Part' }}</a>
+                            <span v-else>{{ cp.component_title || cp.host_title || 'Part' }}</span>
+                            <span v-if="cp.host_title && cp.component_title">
+                                (host:
+                                <a v-if="cp.host_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.host_biblio_id" target="_blank">{{ cp.host_title }}</a>
+                                <span v-else>{{ cp.host_title }}</span>
+                                )
+                            </span>
+                            <span v-if="cp.host_issn"> — ISSN {{ cp.host_issn }}</span>
+                            <span v-if="cp.volume"> — {{ cp.volume }}</span>
+                        </li>
+                    </ol>
                 </div>
 
                 <div v-if="detail.instances && detail.instances.length" class="mt-3">

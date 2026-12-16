@@ -480,10 +480,11 @@ sub summary {
         return $c->render(
             status => 200,
             openapi => _defined_response({
-                biblio_id => $biblio_id + 0,
-                work      => $data->{work},
-                instances => $data->{instances},
-                agents    => $data->{agents},
+                biblio_id       => $biblio_id + 0,
+                work            => $data->{work},
+                instances       => $data->{instances},
+                agents          => $data->{agents},
+                component_parts => $data->{component_parts},
             })
         );
 
