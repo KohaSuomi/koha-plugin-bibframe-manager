@@ -11,6 +11,7 @@ export default {
         const detail = ref(null);
         const triples = ref([]);
         const componentParts = ref([]);
+        const standard = ref((window.BIBFRAME_DEFAULT_STANDARD === 'bibframe2') ? 'bibframe2' : 'bffi');
 
         const isUrl = (v) => typeof v === 'string' && /^https?:\/\//.test(v);
 
@@ -18,6 +19,20 @@ export default {
             if (v == null) return '';
             if (typeof v === 'string') return v;
             return JSON.stringify(v);
+        };
+
+        const fetchTriples = async (bid, std) => {
+            try {
+                const storeRes = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ method: 'biblio_id', biblio_id: bid, format: 'json', standard: std }),
+                });
+                if (storeRes.ok) {
+                    const j = await storeRes.json();
+                    triples.value = Array.isArray(j.triples) ? j.triples : [];
+                }
+            } catch (e) { /* optional */ }
         };
 
         const load = async (bid) => {
@@ -31,24 +46,17 @@ export default {
                 const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + encodeURIComponent(bid), { credentials: 'same-origin' });
                 if (!res.ok) throw new Error('Failed to load linked data (' + res.status + ')');
                 detail.value = await res.json();
-                // Best-effort triples from the store endpoint (optional).
-                try {
-                    const std = (window.BIBFRAME_DEFAULT_STANDARD === 'bibframe2') ? 'bibframe2' : 'bffi';
-                    const storeRes = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ method: 'biblio_id', biblio_id: bid, format: 'json', standard: std }),
-                    });
-                    if (storeRes.ok) {
-                        const j = await storeRes.json();
-                        triples.value = Array.isArray(j.triples) ? j.triples : [];
-                    }
-                } catch (e) { /* optional */ }
+                await fetchTriples(bid, standard.value);
             } catch (e) {
                 error.value = e.message || String(e);
             } finally {
                 loading.value = false;
             }
+        };
+
+        // Re-fetch triples when the standard toggle changes.
+        const onStandardChange = () => {
+            if (props.biblioId) fetchTriples(props.biblioId, standard.value);
         };
 
         onMounted(() => { load(props.biblioId); });
@@ -63,14 +71,18 @@ export default {
         };
         const goBack = () => { emit('back'); };
 
-        return { loading, error, detail, triples, componentParts, isUrl, parseIdentifiers, title, goEdit, goBack };
+        return { loading, error, detail, triples, componentParts, isUrl, parseIdentifiers, title, goEdit, goBack, standard, onStandardChange };
     },
     template: `
         <div class="bf-detail">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h4 class="mb-0">Record details — biblio {{ biblioId }}</h4>
-                <div>
-                    <button v-if="biblioId" type="button" class="btn btn-sm btn-success me-2" @click="goEdit">
+                <div class="d-flex align-items-center gap-2">
+                    <select v-model="standard" @change="onStandardChange" class="form-select form-select-sm" style="width: 12rem;">
+                        <option value="bffi">WEMI (4-level)</option>
+                        <option value="bibframe2">LoC (3-level)</option>
+                    </select>
+                    <button v-if="biblioId" type="button" class="btn btn-sm btn-success" @click="goEdit">
                         <i class="fas fa-edit"></i> Edit in builder
                     </button>
                     <button type="button" class="btn btn-sm btn-secondary" @click="goBack">
