@@ -124,7 +124,7 @@ export default {
                         <p v-if="inst.publication_date" class="mb-1"><strong>Date:</strong> {{ inst.publication_date }}</p>
                         <p v-if="inst.extent" class="mb-1"><strong>Extent:</strong> {{ inst.extent }}</p>
                         <p v-if="inst.identifiers && inst.identifiers.length" class="mb-1">
-                            <strong>Identifiers:</strong>
+                            <strong>Identifiers: </strong>
                             <span v-for="(id, j) in inst.identifiers" :key="j">
                                 {{ parseIdentifiers(id.value) }}<span v-if="j < inst.identifiers.length - 1">, </span>
                             </span>
