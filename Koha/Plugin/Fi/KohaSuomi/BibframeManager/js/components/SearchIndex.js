@@ -541,9 +541,6 @@ export default {
                             <button v-if="canEdit" type="button" class="btn btn-sm btn-success" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
-                            <button type="button" class="btn btn-sm btn-info" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">
-                                <i class="fas fa-project-diagram"></i> View linked data
-                            </button>
                             <button type="button" class="btn btn-sm btn-outline-primary" @click="viewDetail(r.source.biblio_id)">
                                 <i class="fas fa-file-alt"></i> View details
                             </button>
