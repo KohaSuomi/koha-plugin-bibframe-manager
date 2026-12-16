@@ -67,7 +67,7 @@ Elasticsearch-indeksistä.
 
 Erillinen, vain luku -muotoinen näkymä tallennetusta BIBFRAME-tietueesta.
 Saatavilla hakutuloksista (*View details*) tai `?detail=N`-URL-parametrilla
-(käytetään myös Kohan hakusillan kautta). Käytettävissä kaikille
+(käytetään myös Kohan hakutulosten kautta). Käytettävissä kaikille
 `plugins: tool` -oikeuden omaaville.
 
 - **Sisältö**: teos (nimeke, alkuperäinen nimeke, kieli, teostyyppi,
