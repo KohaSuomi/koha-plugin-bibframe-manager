@@ -113,6 +113,9 @@ sub get_component_parts_for_biblio {
 
     my @parts;
     while (my $row = $sth->fetchrow_hashref()) {
+        # Skip self-referential rows (a component-part record listing itself).
+        next if defined $row->{component_biblio_id}
+             && $row->{component_biblio_id} == $biblio_id;
         push @parts, {
             relationship_type   => $row->{relationship_type},
             relationship_label  => $row->{relationship_label},
