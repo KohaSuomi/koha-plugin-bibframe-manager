@@ -194,7 +194,12 @@ sub save {
         return 0;
     }
 
-    $self->_store_plugin_data( 'bibframe_es_server',   $server );
+    # Only overwrite the ES server when one is actually submitted, so an
+    # empty field (e.g. a stale/cached form) does not wipe a previously
+    # stored value.
+    if ( defined $server && $server ne '' ) {
+        $self->_store_plugin_data( 'bibframe_es_server', $server );
+    }
     $self->_store_plugin_data( 'bibframe_es_index',    $index );
     $self->_store_plugin_data( 'bibframe_es_username', $username );
     $self->_store_plugin_data( 'bibframe_es_enabled',  $is_enabled ? '1' : '0' );
