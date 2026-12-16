@@ -541,7 +541,7 @@ export default {
                             <button v-if="canEdit" type="button" class="btn btn-sm btn-success" @click="editRecord(r.source.biblio_id)">
                                 <i class="fas fa-edit"></i> Edit in builder
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" @click="viewDetail(r.source.biblio_id)">
+                            <button type="button" class="btn btn-sm btn-info" @click="viewDetail(r.source.biblio_id)">
                                 <i class="fas fa-file-alt"></i> View details
                             </button>
                         </div>
