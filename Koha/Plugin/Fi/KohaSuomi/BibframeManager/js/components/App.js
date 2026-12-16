@@ -426,7 +426,7 @@ export default {
                 <RecordDetail :biblio-id="detailBiblio" @edit="handleEdit" @back="activeTab='search'" />
             </div>
 
-            <div v-if="activeTab === 'search'">
+            <div v-show="activeTab === 'search'">
                 <div class="bf-section-head">
                     <h2><i class="fas fa-search"></i> Search index</h2>
                     <p>Search the Elasticsearch index built from the semantic store.</p>
