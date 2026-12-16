@@ -426,7 +426,7 @@ sub store_edited {
         my $result = $store->store_bibframe_rdf(
             $triples,
             biblio_id        => $biblio_id,
-            source_format    => 'bibframe',
+            source_format    => 'manual',
             replace          => $has_biblio ? 1 : 0,
             record_base_uri  => $record_base_uri,
         );

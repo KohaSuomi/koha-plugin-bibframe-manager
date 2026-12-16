@@ -1800,4 +1800,55 @@ sub _execute_storage {
     return $result;
 }
 
+=head2 delete_for_biblio
+
+    $store->delete_for_biblio($biblio_id);
+
+Removes a biblio's stored semantic graph (resources, properties, links,
+graph, summaries via cascade, format mappings via cascade, component-part
+rows via cascade) and rebuilds nothing. Used by the auto-convert-on-save
+hook when a biblio is deleted from Koha.
+
+=cut
+
+sub delete_for_biblio {
+    my ($self, $biblio_id) = @_;
+
+    return unless defined $biblio_id && $biblio_id =~ /^\d+$/ && $biblio_id > 0;
+
+    my $dbh = $self->dbh;
+    eval { $dbh->begin_work(); };
+
+    # Remove graph membership + graph row (cascade to record_graph_resources).
+    my ($graph_id) = $dbh->selectrow_array(
+        "SELECT id FROM record_graphs WHERE biblio_id = ?", undef, $biblio_id
+    );
+    if (defined $graph_id) {
+        $dbh->do("DELETE FROM record_graph_resources WHERE graph_id = ?", undef, $graph_id);
+        $dbh->do("DELETE FROM record_graphs WHERE id = ?", undef, $graph_id);
+    }
+
+    # Remove resources (cascades properties, links, summaries, component parts,
+    # format mappings).
+    $dbh->do("DELETE FROM record_resources WHERE biblio_id = ?", undef, $biblio_id);
+
+    eval { $dbh->commit(); };
+    if ($@) {
+        eval { $dbh->rollback(); };
+        die "delete_for_biblio failed: $@";
+    }
+
+    # Best-effort search index removal.
+    eval {
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex;
+        my $si = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SearchIndex->new();
+        $si->delete_document($biblio_id);
+    };
+    if ($@) {
+        warn "Search index delete for biblio $biblio_id failed: $@";
+    }
+
+    return 1;
+}
+
 1;

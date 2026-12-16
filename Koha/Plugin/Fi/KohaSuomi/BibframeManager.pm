@@ -186,6 +186,122 @@ sub intranet_js {
          . '<script src="'.$pluginpath.'/js/biglinks.js"></script>';
 }
 
+## Auto-convert a MARC record to BIBFRAME when Koha saves it (Phase 26).
+## Guarded by a feature flag (BIBFRAME_AUTO_CONVERT_ON_SAVE env var or
+## plugin_data 'auto_convert_on_save', default off) and an escape hatch
+## (BIBFRAME_SKIP_AUTO_CONVERT env var). Failures are logged and never
+## abort the Koha save. Manual (BIBFRAME-first) records are protected
+## from overwrite.
+sub after_biblio_action {
+    my ( $self, $params ) = @_;
+
+    my $action   = ( $params && $params->{action} ) // '';
+    my $payload  = ( $params && $params->{payload} ) || {};
+    my $biblio_id = $payload->{biblio_id};
+    my $biblio    = $payload->{biblio};
+
+    # Escape hatch: skip entirely when set.
+    if ( $ENV{BIBFRAME_SKIP_AUTO_CONVERT} && $ENV{BIBFRAME_SKIP_AUTO_CONVERT} =~ /\S/ ) {
+        return;
+    }
+
+    # Feature flag (default off).
+    my $enabled = $ENV{BIBFRAME_AUTO_CONVERT_ON_SAVE};
+    if ( !defined $enabled || $enabled eq '' ) {
+        eval {
+            my $dbh = C4::Context->dbh;
+            my $sth = $dbh->prepare(
+                "SELECT plugin_value FROM plugin_data WHERE plugin_key = ? AND plugin_class = ?"
+            );
+            $sth->execute( 'auto_convert_on_save', 'Koha::Plugin::Fi::KohaSuomi::BibframeManager' );
+            my $row = $sth->fetchrow_hashref;
+            $sth->finish;
+            $enabled = $row ? $row->{plugin_value} : undef;
+        };
+        if ($@) {
+            warn "Bibframe auto-convert: failed to read feature flag: $@";
+            return;
+        }
+    }
+    return unless defined $enabled && $enabled =~ /^(1|true|yes|on)$/i;
+
+    # Delete handling.
+    if ( $action eq 'delete' ) {
+        eval {
+            require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore;
+            my $store = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore->new();
+            $store->delete_for_biblio($biblio_id) if defined $biblio_id;
+        };
+        if ($@) {
+            warn "Bibframe auto-convert: delete cleanup failed for biblio "
+                . ( defined $biblio_id ? $biblio_id : '?' ) . ": $@";
+        }
+        return;
+    }
+
+    return unless $action eq 'create' || $action eq 'modify';
+
+    eval {
+        my $marc_record;
+        if ( $biblio && ref $biblio ) {
+            eval { $marc_record = $biblio->metadata->record; };
+        }
+        if ( !$marc_record && defined $biblio_id ) {
+            require Koha::Biblios;
+            my $b = Koha::Biblios->find($biblio_id);
+            if ($b) {
+                eval { $marc_record = $b->metadata->record; };
+            }
+        }
+        return unless $marc_record;
+
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore;
+        my $store = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::SemanticStore->new();
+
+        # Protect manual (BIBFRAME-first) records from overwrite.
+        if ( defined $biblio_id ) {
+            my $dbh = C4::Context->dbh;
+            my ($manual_count) = $dbh->selectrow_array(
+                "SELECT COUNT(*) FROM record_resources WHERE biblio_id = ? AND source_format = 'manual'",
+                undef, $biblio_id
+            );
+            return if $manual_count && $manual_count > 0;
+        }
+
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe;
+        my $converter = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe->new();
+
+        my $record_base_uri = defined $biblio_id
+            ? "http://urn.fi/URN:NBN:fi:bib:$biblio_id/"
+            : "http://urn.fi/URN:NBN:fi:bib:new/";
+
+        my $rdfxml = $converter->convert_record_with_xslt(
+            $marc_record,
+            base_uri => $record_base_uri,
+        );
+        return unless $rdfxml;
+
+        my $triples = $converter->rdf_to_triples($rdfxml);
+        return unless $triples && ref($triples) eq 'ARRAY' && @$triples;
+
+        $store->store_bibframe_rdf(
+            $triples,
+            biblio_id         => $biblio_id,
+            source_format     => 'bibframe',
+            replace           => 1,
+            record_base_uri   => $record_base_uri,
+            serialized_data   => $rdfxml,
+            marc_record       => $marc_record,
+        );
+    };
+    if ($@) {
+        warn "Bibframe auto-convert failed for biblio "
+            . ( defined $biblio_id ? $biblio_id : '?' ) . ": $@";
+    }
+
+    return;
+}
+
 ## API routes configuration
 sub api_routes {
     my ( $self, $args ) = @_;
