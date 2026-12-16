@@ -53,6 +53,7 @@
 <script nonce="[% Koha.CSPNonce %]">
     window.BIBFRAME_CAN_EDIT_CATALOGUE = [% can_edit_catalogue ? 'true' : 'false' %];
     window.BIBFRAME_DEFAULT_STANDARD = '[% default_standard | html %]';
+    window.BIBFRAME_BASE_URI = '[% base_uri | html %]';
 </script>
 
 <!-- Vue.js 3 application -->

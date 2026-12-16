@@ -5,7 +5,7 @@ import { propertySuggestions, relationships, locPropertySuggestions, locRelation
 
 export const useBibframeStore = defineStore('bibframe', {
     state: () => ({
-        baseUri: 'http://urn.fi/URN:NBN:fi:bib:',
+        baseUri: (window.BIBFRAME_BASE_URI && window.BIBFRAME_BASE_URI.trim()) ? window.BIBFRAME_BASE_URI.trim() : 'http://urn.fi/URN:NBN:fi:bib:',
         recordId: '',
         outputFormat: 'turtle',
         isSaving: false,

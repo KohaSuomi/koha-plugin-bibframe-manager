@@ -93,6 +93,24 @@ sub default_standard {
     return ( defined $v && $v =~ /^(bffi|bibframe2)$/ ) ? $v : 'bffi';
 }
 
+sub base_uri {
+    my ($self) = @_;
+    my $v = $self->_get_plugin_data('bibframe_base_uri');
+    if ( defined $v && $v =~ /\S/ ) {
+        $v =~ s{\s+$}{};
+        $v .= '/' unless $v =~ m{/$};
+        return $v;
+    }
+    # Fall back to env var, then default.
+    if ( defined $ENV{BIBFRAME_BASE_URI} && $ENV{BIBFRAME_BASE_URI} =~ /\S/ ) {
+        my $e = $ENV{BIBFRAME_BASE_URI};
+        $e =~ s{\s+$}{};
+        $e .= '/' unless $e =~ m{/$};
+        return $e;
+    }
+    return 'http://urn.fi/URN:NBN:fi:bib:';
+}
+
 ## Configure-page helpers.
 sub load_for_configure {
     my ($self) = @_;
@@ -102,6 +120,7 @@ sub load_for_configure {
     $self->{es_username_for_display} = $self->_get_plugin_data('bibframe_es_username') // '';
     $self->{es_enabled_for_display}  = $self->_get_plugin_data('bibframe_es_enabled')  // '';
     $self->{default_standard_for_display} = $self->_get_plugin_data('bibframe_default_standard') // 'bffi';
+    $self->{base_uri_for_display}        = $self->_get_plugin_data('bibframe_base_uri') // '';
 
     return $self;
 }
@@ -133,10 +152,15 @@ sub loadedDefaultStandardForDisplay {
     return ( $v =~ /^(bffi|bibframe2)$/ ) ? $v : 'bffi';
 }
 
+sub loadedBaseUriForDisplay {
+    my ($self) = @_;
+    return $self->{base_uri_for_display} // '';
+}
+
 sub save {
     my ( $self, $args ) = @_;
 
-    my ( $server, $index, $username, $password, $enabled, $default_standard );
+    my ( $server, $index, $username, $password, $enabled, $default_standard, $base_uri );
 
     if ( ref $args eq 'CGI' ) {
         $server            = $args->param('es_server')           // '';
@@ -145,6 +169,7 @@ sub save {
         $password          = $args->param('es_password')         // '';
         $enabled           = $args->param('es_enabled')          // '';
         $default_standard  = $args->param('default_standard')    // '';
+        $base_uri          = $args->param('base_uri')           // '';
     }
     else {
         $server            = $args->{es_server}           // '';
@@ -153,6 +178,7 @@ sub save {
         $password          = $args->{es_password}         // '';
         $enabled           = $args->{es_enabled}          // '';
         $default_standard  = $args->{default_standard}    // '';
+        $base_uri          = $args->{base_uri}           // '';
     }
 
     $self->{last_save_error} = undef;
@@ -177,6 +203,13 @@ sub save {
     $default_standard =~ s/^\s+//; $default_standard =~ s/\s+$//;
     if ( $default_standard =~ /^(bffi|bibframe2)$/ ) {
         $self->_store_plugin_data( 'bibframe_default_standard', $default_standard );
+    }
+
+    # Base URI for minted resource URIs.
+    $base_uri =~ s/^\s+//; $base_uri =~ s/\s+$//;
+    if ( $base_uri =~ /\S/ ) {
+        $base_uri .= '/' unless $base_uri =~ m{/$};
+        $self->_store_plugin_data( 'bibframe_base_uri', $base_uri );
     }
 
     # Only overwrite the password when one is actually submitted, so an empty

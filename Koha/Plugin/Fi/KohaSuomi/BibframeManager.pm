@@ -65,15 +65,18 @@ sub tool {
     my $template = $self->get_template({ file => 'tool.tt' });
 
     my $default_standard = 'bffi';
+    my $base_uri = 'http://urn.fi/URN:NBN:fi:bib:';
     eval {
         require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
         my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new();
         $default_standard = $cfg->default_standard();
+        $base_uri = $cfg->base_uri();
     };
 
     $template->param(
         can_edit_catalogue => $can_edit_catalogue,
         default_standard   => $default_standard,
+        base_uri           => $base_uri,
     );
     print $cgi->header(-charset => 'utf-8');
     print $template->output();
@@ -97,6 +100,7 @@ sub configure {
     my $es_username         = $config->loadedUsernameForDisplay();
     my $es_enabled          = $config->loadedEnabledForDisplay();
     my $default_standard    = $config->loadedDefaultStandardForDisplay();
+    my $base_uri            = $config->loadedBaseUriForDisplay();
 
     # Each action below is exclusive and all are POSTs needing a valid token.
     if ( $cgi->request_method eq 'POST' && $cgi->param('save') ) {
@@ -107,6 +111,7 @@ sub configure {
         $es_username      = $cgi->param('es_username')      // '';
         $es_enabled       = ( $cgi->param('es_enabled') ? 1 : 0 );
         $default_standard = $cgi->param('default_standard') // $default_standard;
+        $base_uri         = $cgi->param('base_uri')         // $base_uri;
 
         if ( !$self->_csrf_token_valid($cgi) ) {
             push @messages, { alert_class => 'danger', text => 'CSRF token validation failed.' };
@@ -120,6 +125,7 @@ sub configure {
             $es_username      = $config->loadedUsernameForDisplay();
             $es_enabled       = $config->loadedEnabledForDisplay();
             $default_standard = $config->loadedDefaultStandardForDisplay();
+            $base_uri         = $config->loadedBaseUriForDisplay();
         }
         else {
             my $err = $config->last_save_error || 'unknown';
@@ -137,6 +143,7 @@ sub configure {
         es_username          => $es_username,
         es_enabled           => $es_enabled,
         default_standard     => $default_standard,
+        base_uri             => $base_uri,
         messages             => \@messages,
         saved                => $saved,
         has_stored_config    => $has_stored_config,
@@ -287,9 +294,16 @@ sub after_biblio_action {
         require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe;
         my $converter = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Bibframe->new();
 
+        my $base_uri = 'http://urn.fi/URN:NBN:fi:bib/';
+        eval {
+            require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
+            my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new();
+            $base_uri = $cfg->base_uri();
+        };
+        $base_uri .= '/' unless $base_uri =~ m{/$};
         my $record_base_uri = defined $biblio_id
-            ? "http://urn.fi/URN:NBN:fi:bib:$biblio_id/"
-            : "http://urn.fi/URN:NBN:fi:bib:new/";
+            ? "$base_uri$biblio_id/"
+            : "${base_uri}new/";
 
         my $rdfxml = $converter->convert_record_with_xslt(
             $marc_record,

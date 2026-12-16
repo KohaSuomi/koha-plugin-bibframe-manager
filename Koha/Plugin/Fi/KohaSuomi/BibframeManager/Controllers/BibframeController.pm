@@ -44,7 +44,15 @@ sub convert {
         # Get parameters from JSON body
         my $body = $c->req->json;
         my $method = $body->{method} || 'biblio';
-        my $base_uri = $body->{base_uri} || 'http://urn.fi/URN:NBN:fi:bib:';
+        my $base_uri = $body->{base_uri};
+        if ( !defined $base_uri || $base_uri eq '' ) {
+            eval {
+                require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
+                my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new();
+                $base_uri = $cfg->base_uri();
+            };
+            $base_uri = 'http://urn.fi/URN:NBN:fi:bib:' unless defined $base_uri && $base_uri =~ /\S/;
+        }
         my $format = $body->{format} || 'turtle';
         my $save_to_db = $body->{save_to_db} ? 1 : 0;
 
@@ -319,7 +327,15 @@ sub store_export {
     return try {
         my $body = $c->req->json;
         my $method = $body->{method} || 'biblio_id';
-        my $base_uri = $body->{base_uri} || 'http://urn.fi/URN:NBN:fi:bib:';
+        my $base_uri = $body->{base_uri};
+        if ( !defined $base_uri || $base_uri eq '' ) {
+            eval {
+                require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
+                my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new();
+                $base_uri = $cfg->base_uri();
+            };
+            $base_uri = 'http://urn.fi/URN:NBN:fi:bib:' unless defined $base_uri && $base_uri =~ /\S/;
+        }
         my $format = $body->{format} || 'json';
         my $standard = $body->{standard} || 'bibframe2';
 

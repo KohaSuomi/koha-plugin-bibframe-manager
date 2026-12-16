@@ -81,6 +81,11 @@
                                     </select>
                                     <p class="hint">Default format used by the record builder.</p>
                                 </li>
+                                <li>
+                                    <label for="base_uri">Base URI</label>
+                                    <input type="text" id="base_uri" name="base_uri" value="[% base_uri | html %]" size="60" />
+                                    <p class="hint">Base URI for minted resource URIs (e.g. http://urn.fi/URN:NBN:fi:bib:). Leave empty to use the default.</p>
+                                </li>
                             </ol>
                         </fieldset>
 
