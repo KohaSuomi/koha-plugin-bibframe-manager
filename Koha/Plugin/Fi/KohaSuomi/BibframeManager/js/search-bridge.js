@@ -9,7 +9,7 @@
         '&method=tool';
 
     function bibframeUrl(biblionumber) {
-        return pluginBase + '&biblio_id=' + encodeURIComponent(biblionumber);
+        return pluginBase + '&detail=' + encodeURIComponent(biblionumber);
     }
 
     function injectSearchResults() {
