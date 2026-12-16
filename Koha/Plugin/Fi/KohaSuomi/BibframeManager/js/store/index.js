@@ -279,9 +279,66 @@ export const useBibframeStore = defineStore('bibframe', {
             // Clear existing entities
             this.entities = [];
             
+            // Normalize reified LOC relationships (bf:relationship + bf:associatedResource)
+            // into a single direct relationship (bf:partOf, bf:relatedTo, ...) so that
+            // host/associated records show up as relationships in the builder.
+            const vocabToPredicate = {
+                partof: 'bf:partOf',
+                part: 'bf:hasPart',
+                supplement: 'bf:supplementedBy',
+                supplementto: 'bf:supplementedBy',
+                haspart: 'bf:hasPart',
+                relatedwork: 'bf:relatedTo',
+                otheredition: 'bf:relatedTo',
+                otherphysicalformat: 'bf:relatedTo',
+                issuedwith: 'bf:relatedTo',
+                translationof: 'bf:relatedTo',
+                translatedas: 'bf:relatedTo',
+                series: 'bf:relatedTo',
+                subseries: 'bf:relatedTo',
+                accompaniedby: 'bf:accompaniedBy',
+                derivativeof: 'bf:derivativeOf',
+                precededby: 'bf:precededBy',
+                succeededby: 'bf:succeededBy',
+            };
+            const normalized = [];
+            const bySubject = {};
+            triples.forEach(t => {
+                if (!bySubject[t.subject]) bySubject[t.subject] = [];
+                bySubject[t.subject].push(t);
+            });
+            Object.keys(bySubject).forEach(subj => {
+                const ts = bySubject[subj];
+                const relIdx = [];
+                const assocIdx = [];
+                ts.forEach((t, i) => {
+                    const p = String(t.predicate || '').split(/[:#\\/]/).pop().toLowerCase();
+                    if (t.predicate === 'bf:relationship' || t.predicate === 'http://id.loc.gov/ontologies/bibframe/relationship') relIdx.push(i);
+                    if (t.predicate === 'bf:associatedResource' || t.predicate === 'http://id.loc.gov/ontologies/bibframe/associatedResource') assocIdx.push(i);
+                });
+                const drop = new Set();
+                const extra = [];
+                const n = Math.min(relIdx.length, assocIdx.length);
+                for (let k = 0; k < n; k++) {
+                    const rv = ts[relIdx[k]].object;
+                    const local = String(rv).split(/[/#]/).pop().toLowerCase();
+                    const mapped = vocabToPredicate[local] || 'bf:relatedTo';
+                    extra.push({
+                        subject: ts[assocIdx[k]].subject,
+                        predicate: mapped,
+                        object: ts[assocIdx[k]].object,
+                        object_type: ts[assocIdx[k]].object_type || 'uri',
+                    });
+                    drop.add(relIdx[k]);
+                    drop.add(assocIdx[k]);
+                }
+                ts.forEach((t, i) => { if (!drop.has(i)) normalized.push(t); });
+                extra.forEach(t => normalized.push(t));
+            });
+            
             // Group triples by subject
             const groupedBySubject = {};
-            triples.forEach(triple => {
+            normalized.forEach(triple => {
                 if (!groupedBySubject[triple.subject]) {
                     groupedBySubject[triple.subject] = [];
                 }
