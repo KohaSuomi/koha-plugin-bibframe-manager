@@ -192,9 +192,9 @@ The plugin adds a **Bibframe Manager** tool page to Koha
 | **Record builder** | Users with `editcatalogue` or superlibrarian | Build or edit BIBFRAME / BFFI records and export them. |
 | **Work match candidates** | Users with `editcatalogue` or superlibrarian | Review pairs proposed by the work clustering engine. |
 
-Full user instructions (English / Finnish) are in
-[docs/TOOL_INSTRUCTIONS_EN.md](docs/TOOL_INSTRUCTIONS_EN.md) and
-[docs/TOOL_INSTRUCTIONS_FI.md](docs/TOOL_INSTRUCTIONS_FI.md).
+Full user instructions (English / Finnish) are maintained in the project
+wiki: [Tool Instructions](https://github.com/KohaSuomi/koha-plugin-bibframe-manager/wiki/Tool-Instructions)
+and [Työkaluohjeet](https://github.com/KohaSuomi/koha-plugin-bibframe-manager/wiki/Ty%C3%B6kaluohjeet).
 
 # Further documentation
 
