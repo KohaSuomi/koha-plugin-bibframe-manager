@@ -53,7 +53,7 @@ export default {
                 e.preventDefault();
                 const r = results.value[selectedIndex.value];
                 const bid = r && r.source && r.source.biblio_id;
-                if (bid) window.open('/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + bid, '_blank');
+                if (bid) viewDetail(bid);
             }
         };
         const field = ref('all');
