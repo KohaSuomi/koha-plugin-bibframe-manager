@@ -63,7 +63,18 @@ sub tool {
     }
 
     my $template = $self->get_template({ file => 'tool.tt' });
-    $template->param( can_edit_catalogue => $can_edit_catalogue );
+
+    my $default_standard = 'bffi';
+    eval {
+        require Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config;
+        my $cfg = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new();
+        $default_standard = $cfg->default_standard();
+    };
+
+    $template->param(
+        can_edit_catalogue => $can_edit_catalogue,
+        default_standard   => $default_standard,
+    );
     print $cgi->header(-charset => 'utf-8');
     print $template->output();
 }
@@ -81,19 +92,21 @@ sub configure {
     my $config = Koha::Plugin::Fi::KohaSuomi::BibframeManager::Modules::Config->new({});
     $config->load_for_configure;
 
-    my $es_server   = $config->loadedServerForDisplay();
-    my $es_index    = $config->loadedIndexForDisplay();
-    my $es_username = $config->loadedUsernameForDisplay();
-    my $es_enabled  = $config->loadedEnabledForDisplay();
+    my $es_server           = $config->loadedServerForDisplay();
+    my $es_index            = $config->loadedIndexForDisplay();
+    my $es_username         = $config->loadedUsernameForDisplay();
+    my $es_enabled          = $config->loadedEnabledForDisplay();
+    my $default_standard    = $config->loadedDefaultStandardForDisplay();
 
     # Each action below is exclusive and all are POSTs needing a valid token.
     if ( $cgi->request_method eq 'POST' && $cgi->param('save') ) {
 
         # Show what was submitted so a failed save keeps the typed values.
-        $es_server   = $cgi->param('es_server')   // '';
-        $es_index    = $cgi->param('es_index')    // '';
-        $es_username = $cgi->param('es_username') // '';
-        $es_enabled  = ( $cgi->param('es_enabled') ? 1 : 0 );
+        $es_server        = $cgi->param('es_server')        // '';
+        $es_index         = $cgi->param('es_index')         // '';
+        $es_username      = $cgi->param('es_username')      // '';
+        $es_enabled       = ( $cgi->param('es_enabled') ? 1 : 0 );
+        $default_standard = $cgi->param('default_standard') // $default_standard;
 
         if ( !$self->_csrf_token_valid($cgi) ) {
             push @messages, { alert_class => 'danger', text => 'CSRF token validation failed.' };
@@ -102,10 +115,11 @@ sub configure {
             $saved = 1;
             push @messages, { alert_class => 'success', text => 'Configuration saved.' };
             $config->load_for_configure;
-            $es_server   = $config->loadedServerForDisplay();
-            $es_index    = $config->loadedIndexForDisplay();
-            $es_username = $config->loadedUsernameForDisplay();
-            $es_enabled  = $config->loadedEnabledForDisplay();
+            $es_server        = $config->loadedServerForDisplay();
+            $es_index         = $config->loadedIndexForDisplay();
+            $es_username      = $config->loadedUsernameForDisplay();
+            $es_enabled       = $config->loadedEnabledForDisplay();
+            $default_standard = $config->loadedDefaultStandardForDisplay();
         }
         else {
             my $err = $config->last_save_error || 'unknown';
@@ -122,6 +136,7 @@ sub configure {
         es_index             => $es_index,
         es_username          => $es_username,
         es_enabled           => $es_enabled,
+        default_standard     => $default_standard,
         messages             => \@messages,
         saved                => $saved,
         has_stored_config    => $has_stored_config,

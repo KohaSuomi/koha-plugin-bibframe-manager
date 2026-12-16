@@ -11,7 +11,7 @@ export const useBibframeStore = defineStore('bibframe', {
         isSaving: false,
         // Standard selection: 'bffi' (Work > Expression > Manifestation > Item)
         // or 'bibframe2' (BIBFRAME 2.0: Work > Instance > Item)
-        standard: 'bffi',
+        standard: (window.BIBFRAME_DEFAULT_STANDARD === 'bibframe2') ? 'bibframe2' : 'bffi',
         entities: [],
         error: null,
         success: null,

@@ -87,6 +87,12 @@ sub es_enabled_raw {
     return $self->_get_plugin_data('bibframe_es_enabled');
 }
 
+sub default_standard {
+    my ($self) = @_;
+    my $v = $self->_get_plugin_data('bibframe_default_standard');
+    return ( defined $v && $v =~ /^(bffi|bibframe2)$/ ) ? $v : 'bffi';
+}
+
 ## Configure-page helpers.
 sub load_for_configure {
     my ($self) = @_;
@@ -95,6 +101,7 @@ sub load_for_configure {
     $self->{es_index_for_display}    = $self->_get_plugin_data('bibframe_es_index')    // '';
     $self->{es_username_for_display} = $self->_get_plugin_data('bibframe_es_username') // '';
     $self->{es_enabled_for_display}  = $self->_get_plugin_data('bibframe_es_enabled')  // '';
+    $self->{default_standard_for_display} = $self->_get_plugin_data('bibframe_default_standard') // 'bffi';
 
     return $self;
 }
@@ -120,24 +127,32 @@ sub loadedEnabledForDisplay {
     return ( $v =~ /^(1|true|yes|on)$/i ) ? 1 : 0;
 }
 
+sub loadedDefaultStandardForDisplay {
+    my ($self) = @_;
+    my $v = $self->{default_standard_for_display} // 'bffi';
+    return ( $v =~ /^(bffi|bibframe2)$/ ) ? $v : 'bffi';
+}
+
 sub save {
     my ( $self, $args ) = @_;
 
-    my ( $server, $index, $username, $password, $enabled );
+    my ( $server, $index, $username, $password, $enabled, $default_standard );
 
     if ( ref $args eq 'CGI' ) {
-        $server   = $args->param('es_server')   // '';
-        $index    = $args->param('es_index')    // '';
-        $username = $args->param('es_username') // '';
-        $password = $args->param('es_password') // '';
-        $enabled  = $args->param('es_enabled')  // '';
+        $server            = $args->param('es_server')           // '';
+        $index             = $args->param('es_index')            // '';
+        $username          = $args->param('es_username')         // '';
+        $password          = $args->param('es_password')         // '';
+        $enabled           = $args->param('es_enabled')          // '';
+        $default_standard  = $args->param('default_standard')    // '';
     }
     else {
-        $server   = $args->{es_server}   // '';
-        $index    = $args->{es_index}    // '';
-        $username = $args->{es_username} // '';
-        $password = $args->{es_password} // '';
-        $enabled  = $args->{es_enabled}  // '';
+        $server            = $args->{es_server}           // '';
+        $index             = $args->{es_index}            // '';
+        $username          = $args->{es_username}         // '';
+        $password          = $args->{es_password}         // '';
+        $enabled           = $args->{es_enabled}          // '';
+        $default_standard  = $args->{default_standard}    // '';
     }
 
     $self->{last_save_error} = undef;
@@ -157,6 +172,12 @@ sub save {
     $self->_store_plugin_data( 'bibframe_es_index',    $index );
     $self->_store_plugin_data( 'bibframe_es_username', $username );
     $self->_store_plugin_data( 'bibframe_es_enabled',  $is_enabled ? '1' : '0' );
+
+    # Default record display standard (LoC 3-level vs WEMI 4-level).
+    $default_standard =~ s/^\s+//; $default_standard =~ s/\s+$//;
+    if ( $default_standard =~ /^(bffi|bibframe2)$/ ) {
+        $self->_store_plugin_data( 'bibframe_default_standard', $default_standard );
+    }
 
     # Only overwrite the password when one is actually submitted, so an empty
     # field does not wipe a previously stored secret.
