@@ -183,7 +183,8 @@ sub intranet_js {
 
     my $pluginpath = $self->get_plugin_http_path();
     return '<script src="'.$pluginpath.'/js/header-search.js"></script>'
-         . '<script src="'.$pluginpath.'/js/biglinks.js"></script>';
+         . '<script src="'.$pluginpath.'/js/biglinks.js"></script>'
+         . '<script src="'.$pluginpath.'/js/search-bridge.js"></script>';
 }
 
 ## Auto-convert a MARC record to BIBFRAME when Koha saves it (Phase 26).

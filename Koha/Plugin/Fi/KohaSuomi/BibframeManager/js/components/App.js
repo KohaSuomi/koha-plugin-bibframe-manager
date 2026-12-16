@@ -179,6 +179,13 @@ export default {
 
         onMounted(() => {
             store.generateRecordId();
+            // Deep-link: ?biblio_id=N auto-loads that record's BIBFRAME graph.
+            var params = new URLSearchParams(window.location.search);
+            var deepBiblio = params.get('biblio_id');
+            if (deepBiblio && /^\d+$/.test(deepBiblio)) {
+                activeTab.value = 'builder';
+                handleEdit(deepBiblio);
+            }
         });
 
         return {
