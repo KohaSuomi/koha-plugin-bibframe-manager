@@ -123,12 +123,6 @@ export default {
                         <li v-for="(cp, i) in componentParts" :key="i">
                             <a v-if="cp.component_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.component_biblio_id" target="_blank">{{ cp.component_title || cp.host_title || 'Part' }}</a>
                             <span v-else>{{ cp.component_title || cp.host_title || 'Part' }}</span>
-                            <span v-if="cp.host_title && cp.component_title">
-                                (host:
-                                <a v-if="cp.host_biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + cp.host_biblio_id" target="_blank">{{ cp.host_title }}</a>
-                                <span v-else>{{ cp.host_title }}</span>
-                                )
-                            </span>
                             <span v-if="cp.host_issn"> — ISSN {{ cp.host_issn }}</span>
                             <span v-if="cp.volume"> — {{ cp.volume }}</span>
                         </li>
