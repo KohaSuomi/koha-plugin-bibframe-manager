@@ -181,6 +181,21 @@ Record URIs can be made resolvable by serving the bundled
 See [docs/RESOLVER.md](docs/RESOLVER.md) for minting, Apache wiring and
 content negotiation.
 
+## Plugin tool page
+
+The plugin adds a **Bibframe Manager** tool page to Koha
+(Tools → Plugins → Bibframe Manager) with three tabs:
+
+| Tab | Who sees it | Purpose |
+|-----|-------------|---------|
+| **Search index** | Everyone with `plugins: tool` | Search the Elasticsearch index built from the semantic store. |
+| **Record builder** | Users with `editcatalogue` or superlibrarian | Build or edit BIBFRAME / BFFI records and export them. |
+| **Work match candidates** | Users with `editcatalogue` or superlibrarian | Review pairs proposed by the work clustering engine. |
+
+Full user instructions (English / Finnish) are in
+[docs/TOOL_INSTRUCTIONS_EN.md](docs/TOOL_INSTRUCTIONS_EN.md) and
+[docs/TOOL_INSTRUCTIONS_FI.md](docs/TOOL_INSTRUCTIONS_FI.md).
+
 # Further documentation
 
 Additional design and analysis documentation lives in `docs/`:
