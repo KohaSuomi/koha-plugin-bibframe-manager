@@ -237,6 +237,13 @@ export default {
                         <i class="fas fa-search"></i> Search index
                     </button>
                 </li>
+                <li class="nav-item" role="presentation" v-if="detailBiblio">
+                    <button class="nav-link" :class="{ active: activeTab === 'detail' }"
+                            role="tab" :aria-selected="activeTab === 'detail'"
+                            @click="activeTab = 'detail'">
+                        <i class="fas fa-file-alt"></i> Record detail
+                    </button>
+                </li>
                 <li class="nav-item" role="presentation" v-if="canEditCatalogue">
                     <button class="nav-link" :class="{ active: activeTab === 'builder' }"
                             role="tab" :aria-selected="activeTab === 'builder'"
@@ -249,13 +256,6 @@ export default {
                             role="tab" :aria-selected="activeTab === 'candidates'"
                             @click="activeTab = 'candidates'">
                         <i class="fas fa-object-group"></i> Work match candidates
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation" v-if="detailBiblio">
-                    <button class="nav-link" :class="{ active: activeTab === 'detail' }"
-                            role="tab" :aria-selected="activeTab === 'detail'"
-                            @click="activeTab = 'detail'">
-                        <i class="fas fa-file-alt"></i> Record detail
                     </button>
                 </li>
             </ul>
