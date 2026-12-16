@@ -470,7 +470,10 @@ export default {
                         <img v-if="r.source && r.source.cover_image_url" :src="r.source.cover_image_url" alt="Cover image" class="bf-cover" @error="$event.target.style.display='none'" />
                         <div>
                             <strong>
-                            <a v-if="r.source && r.source.biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id" target="_blank">{{ r.source && r.source.work ? r.source.work.label : r.id }}</a>
+                            <a v-if="r.source && r.source.biblio_id" href="#" @click.prevent="viewDetail(r.source.biblio_id)">{{ r.source && r.source.work ? r.source.work.label : r.id }}</a>
+                            <a v-if="r.source && r.source.biblio_id" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + r.source.biblio_id" target="_blank" class="ms-2 small text-muted" title="Open in Koha catalogue">
+                                <i class="fas fa-external-link-alt"></i>
+                            </a>
                             <span v-else>{{ r.source && r.source.work ? r.source.work.label : r.id }}</span>
                         </strong>
                         <div v-if="r.source && r.source.agents && r.source.agents.length">
