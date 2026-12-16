@@ -25,7 +25,7 @@ Bibframe Manager -työkalussa on kolme välilehteä:
 | **Record builder** | Käyttäjät, joilla on `editcatalogue`-oikeus tai superlibrarian | BIBFRAME / BFFI -tietueiden rakentaminen ja muokkaus sekä vienti. |
 | **Work match candidates** | Käyttäjät, joilla on `editcatalogue`-oikeus tai superlibrarian | Work clustering -moottorin ehdottamien parien tarkistus. |
 
-## Search index (Hakemisto)
+## Search index (Hakutulokset)
 
 Hakee semanttisesta varastosta (Work / Instance / Item) rakennetusta
 Elasticsearch-indeksistä.
