@@ -17,10 +17,6 @@
 
                 <div id="breadcrumbs"><a href="/cgi-bin/koha/mainpage.pl">Home</a> &rsaquo; <a href="/cgi-bin/koha/plugins/plugins-home.pl">Plugins</a> &rsaquo; Bibframe Manager configuration</div>
 
-                [% IF saved %]
-                    <div class="alert alert-success mt-3">Configuration saved.</div>
-                [% END %]
-
                 [% FOREACH message IN messages %]
                     <div class="alert alert-[% message.alert_class | html %] mt-3">[% message.text | html %]</div>
                 [% END %]
