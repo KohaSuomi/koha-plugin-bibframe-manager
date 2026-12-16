@@ -76,7 +76,7 @@ Saatavilla hakutuloksista (*View details*) tai `?detail=N`-URL-parametrilla
 - **Muotovalitsin**: vaihda tripletit WEMI (4-tasoinen) ja LoC BIBFRAME
   (3-tasoinen) -muotojen välillä; oletus on asetuksissa valittu standardi.
 - **Toiminnot**: *Edit in builder* (vaatii kuvailuoikeuden) lataa
-  tietueen Record builder -välilehdelle; *Back* palaa hakemistoon.
+  tietueen Record builder -välilehdelle; *Back* palaa hakutuloksiin.
 
 ## Record builder (Tietueen rakentaja)
 
