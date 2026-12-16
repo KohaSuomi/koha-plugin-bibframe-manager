@@ -33,10 +33,11 @@ export default {
                 detail.value = await res.json();
                 // Best-effort triples from the store endpoint (optional).
                 try {
+                    const std = (window.BIBFRAME_DEFAULT_STANDARD === 'bibframe2') ? 'bibframe2' : 'bffi';
                     const storeRes = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ method: 'biblio_id', biblio_id: bid, format: 'json', standard: 'bibframe2' }),
+                        body: JSON.stringify({ method: 'biblio_id', biblio_id: bid, format: 'json', standard: std }),
                     });
                     if (storeRes.ok) {
                         const j = await storeRes.json();
