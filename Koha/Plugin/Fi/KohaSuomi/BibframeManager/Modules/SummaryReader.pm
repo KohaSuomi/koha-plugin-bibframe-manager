@@ -97,7 +97,7 @@ sub get_work_for_biblio {
          FROM record_work_summary ws
          JOIN record_resources r ON r.id = ws.resource_id
          WHERE ws.biblio_id = ?
-         ORDER BY ws.instance_count DESC
+         ORDER BY (r.uri NOT LIKE '%#Work') ASC, ws.instance_count DESC, ws.id ASC
          LIMIT 1"
     );
     $sth->execute($biblio_id);
