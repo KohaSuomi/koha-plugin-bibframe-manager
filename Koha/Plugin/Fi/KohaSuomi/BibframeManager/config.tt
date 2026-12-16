@@ -75,7 +75,7 @@
                             <ol>
                                 <li>
                                     <label for="default_standard">Default standard</label>
-                                    <select id="default_standard" name="default_standard" class="form-select">
+                                    <select id="default_standard" name="default_standard" style="width: 20rem;">
                                         <option value="bffi" [% IF default_standard == 'bffi' %]selected="selected"[% END %]>BFFI (4-level WEMI)</option>
                                         <option value="bibframe2" [% IF default_standard == 'bibframe2' %]selected="selected"[% END %]>LoC BIBFRAME (3-level)</option>
                                     </select>
