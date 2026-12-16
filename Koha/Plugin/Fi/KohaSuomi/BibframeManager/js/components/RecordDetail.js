@@ -4,6 +4,7 @@ export default {
     name: 'RecordDetail',
     props: {
         biblioId: { type: [String, Number], default: null },
+        canEdit: { type: Boolean, default: false },
     },
     setup(props, { emit }) {
         const loading = ref(false);
@@ -83,7 +84,7 @@ export default {
                         <option value="bffi">WEMI (4-level)</option>
                         <option value="bibframe2">LoC (3-level)</option>
                     </select>
-                    <button v-if="biblioId" type="button" class="btn btn-sm btn-success" @click="goEdit">
+                    <button v-if="biblioId && canEdit" type="button" class="btn btn-sm btn-success" @click="goEdit">
                         <i class="fas fa-edit"></i> Edit in builder
                     </button>
                     <button type="button" class="btn btn-sm btn-secondary" @click="goBack">

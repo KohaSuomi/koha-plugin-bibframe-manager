@@ -431,7 +431,7 @@ export default {
                     <h2><i class="fas fa-file-alt"></i> Record detail</h2>
                     <p>Stored BIBFRAME summary for biblio {{ detailBiblio }}.</p>
                 </div>
-                <RecordDetail :biblio-id="detailBiblio" @edit="handleEdit" @back="activeTab='search'" />
+                <RecordDetail :biblio-id="detailBiblio" :can-edit="canEditCatalogue" @edit="handleEdit" @back="activeTab='search'" />
             </div>
 
             <div v-show="activeTab === 'search'">
