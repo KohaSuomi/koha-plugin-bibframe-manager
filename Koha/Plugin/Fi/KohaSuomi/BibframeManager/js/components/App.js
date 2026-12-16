@@ -42,6 +42,13 @@ export default {
             activeTab.value = 'detail';
         };
 
+        const onTabEnter = () => {
+            const btn = document.activeElement;
+            if (btn && btn.classList && btn.classList.contains('nav-link')) {
+                btn.click();
+            }
+        };
+
         const initCandDt = () => {
             if (candDt.value) return;
             Vue.nextTick(() => {
@@ -214,7 +221,8 @@ export default {
             doCandBatch,
             handleEdit,
             viewDetail,
-            detailBiblio
+            detailBiblio,
+            onTabEnter
         };
     },
     template: `
@@ -229,7 +237,7 @@ export default {
                 </div>
             </header>
 
-            <ul class="nav nav-tabs bf-tabs mb-4" role="tablist">
+            <ul class="nav nav-tabs bf-tabs mb-4" role="tablist" @keydown.enter.prevent="onTabEnter">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link" :class="{ active: activeTab === 'search' }"
                             role="tab" :aria-selected="activeTab === 'search'"
