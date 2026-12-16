@@ -97,7 +97,7 @@ sub get_component_parts_for_biblio {
     return [] unless $biblio_id;
 
     my $sth = $self->dbh->prepare(
-        "SELECT cp.relationship_type, cp.relationship_label, cp.volume,
+        "SELECT cp.relationship_type, cp.relationship_label, cp.volume_designation AS volume,
                 cp.host_title, cp.host_issn, cp.host_control_number,
                 cr.biblio_id AS component_biblio_id,
                 hr.biblio_id AS host_biblio_id,
