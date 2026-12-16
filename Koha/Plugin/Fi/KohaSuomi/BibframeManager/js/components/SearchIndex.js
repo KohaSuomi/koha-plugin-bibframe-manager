@@ -8,7 +8,7 @@ export default {
             default: false
         }
     },
-    emits: ['edit'],
+    emits: ['edit', 'detail'],
     setup(props, { emit }) {
         const query = ref('');
         const results = ref([]);
@@ -303,6 +303,10 @@ export default {
             emit('edit', biblioId);
         };
 
+        const viewDetail = (biblioId) => {
+            emit('detail', biblioId);
+        };
+
         const parseIdentifiers = (value) => {
             if (!value) return '';
             try {
@@ -350,7 +354,7 @@ export default {
 
         const isUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim());
 
-        return { query, results, facets, loading, loadingMore, error, total, search, loadMore, editRecord, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, itemStatusLabel, isItemsExpanded, toggleItems, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, onQueryKeydown, hideHistory, pickSearch, isUrl, sentinel, searchInput, selectedIndex, historyIndex };
+        return { query, results, facets, loading, loadingMore, error, total, search, loadMore, editRecord, viewDetail, viewRdf, closeRdf, rdfModal, rdfLoading, rdfContent, rdfBiblio, detail, triples, componentParts, parseIdentifiers, itemStatusLabel, isItemsExpanded, toggleItems, field, dateFrom, dateTo, format, workType, language, sort, clearFilters, applyFilters, activeFilterChips, matchingHistory, showHistory, onQueryInput, onQueryKeydown, hideHistory, pickSearch, isUrl, sentinel, searchInput, selectedIndex, historyIndex };
     },
     template: `
     <div class="search-index">
@@ -536,6 +540,9 @@ export default {
                             </button>
                             <button type="button" class="btn btn-sm btn-info" @click="viewRdf(r.source.biblio_id, r.source.component_parts)">
                                 <i class="fas fa-project-diagram"></i> View linked data
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" @click="viewDetail(r.source.biblio_id)">
+                                <i class="fas fa-file-alt"></i> View details
                             </button>
                         </div>
                     </div>

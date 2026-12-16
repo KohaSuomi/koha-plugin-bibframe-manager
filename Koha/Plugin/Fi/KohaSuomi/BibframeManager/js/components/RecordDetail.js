@@ -1,0 +1,144 @@
+const { ref, onMounted, computed } = Vue;
+
+export default {
+    name: 'RecordDetail',
+    props: {
+        biblioId: { type: [String, Number], default: null },
+    },
+    setup(props, { emit }) {
+        const loading = ref(false);
+        const error = ref(null);
+        const detail = ref(null);
+        const triples = ref([]);
+        const componentParts = ref([]);
+
+        const isUrl = (v) => typeof v === 'string' && /^https?:\/\//.test(v);
+
+        const parseIdentifiers = (v) => {
+            if (v == null) return '';
+            if (typeof v === 'string') return v;
+            return JSON.stringify(v);
+        };
+
+        const load = async (bid) => {
+            if (!bid) return;
+            loading.value = true;
+            error.value = null;
+            detail.value = null;
+            triples.value = [];
+            componentParts.value = [];
+            try {
+                const res = await fetch('/api/v1/contrib/kohasuomi/bibframe/summary?biblio_id=' + encodeURIComponent(bid), { credentials: 'same-origin' });
+                if (!res.ok) throw new Error('Failed to load linked data (' + res.status + ')');
+                detail.value = await res.json();
+                // Best-effort triples from the store endpoint (optional).
+                try {
+                    const storeRes = await fetch('/api/v1/contrib/kohasuomi/bibframe/store', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ method: 'biblio_id', biblio_id: bid, format: 'json', standard: 'bibframe2' }),
+                    });
+                    if (storeRes.ok) {
+                        const j = await storeRes.json();
+                        triples.value = Array.isArray(j.triples) ? j.triples : [];
+                    }
+                } catch (e) { /* optional */ }
+            } catch (e) {
+                error.value = e.message || String(e);
+            } finally {
+                loading.value = false;
+            }
+        };
+
+        onMounted(() => { load(props.biblioId); });
+
+        // Reload when biblioId changes.
+        // (Vue watch not imported; use a simple watcher via onMounted re-run is enough for URL-driven usage.)
+
+        const title = computed(() => (detail.value && detail.value.work && detail.value.work.title) || 'Untitled');
+
+        const goEdit = () => {
+            emit('edit', props.biblioId);
+        };
+        const goBack = () => { emit('back'); };
+
+        return { loading, error, detail, triples, componentParts, isUrl, parseIdentifiers, title, goEdit, goBack };
+    },
+    template: `
+        <div class="bf-detail">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="mb-0">Record details — biblio {{ biblioId }}</h4>
+                <div>
+                    <button v-if="biblioId" type="button" class="btn btn-sm btn-success me-2" @click="goEdit">
+                        <i class="fas fa-edit"></i> Edit in builder
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" @click="goBack">
+                        <i class="fas fa-arrow-left"></i> Back
+                    </button>
+                </div>
+            </div>
+
+            <div v-if="loading" class="text-center py-5">
+                <i class="fas fa-spinner fa-spin fa-2x"></i>
+                <p class="mt-2 text-muted">Loading linked data…</p>
+            </div>
+            <div v-else-if="error" class="alert alert-danger">{{ error }}</div>
+            <div v-else-if="detail">
+                <h3>
+                    <a v-if="biblioId" :href="'/cgi-bin/koha/catalogue/detail.pl?biblionumber=' + biblioId" target="_blank">{{ title }}</a>
+                    <span v-else>{{ title }}</span>
+                </h3>
+                <p v-if="detail.work && detail.work.original_title" class="mb-1"><strong>Original title:</strong> {{ detail.work.original_title }}</p>
+                <p v-if="detail.work && detail.work.language" class="mb-1"><strong>Language:</strong> {{ (detail.work.language + '').replace('http://id.loc.gov/vocabulary/languages/', '').replace('http://id.loc.gov/vocabulary/lan', '') || detail.work.language }}</p>
+                <p v-if="detail.work && detail.work.work_type" class="mb-1"><strong>Work type:</strong> {{ detail.work.work_type }}</p>
+                <p v-if="detail.work && detail.work.subjects && detail.work.subjects.length" class="mb-1"><strong>Subjects:</strong> {{ detail.work.subjects.map(s => s.term).join(', ') }}</p>
+                <p v-if="detail.work && detail.work.uri" class="mb-1"><small class="text-muted"><a v-if="isUrl(detail.work.uri)" :href="detail.work.uri" target="_blank" rel="noopener">{{ detail.work.uri }}</a><span v-else>{{ detail.work.uri }}</span></small></p>
+
+                <div v-if="detail.agents && detail.agents.length" class="mt-3">
+                    <h6>Agents</h6>
+                    <ul class="mb-0">
+                        <li v-for="a in detail.agents" :key="a.id || a.name">
+                            {{ a.name }}<span v-if="a.role"> ({{ a.role }})</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div v-if="detail.instances && detail.instances.length" class="mt-3">
+                    <h6>Instances</h6>
+                    <div v-for="(inst, i) in detail.instances" :key="i" class="border rounded p-2 mb-2">
+                        <p v-if="inst.publisher_name" class="mb-1"><strong>Publisher:</strong> {{ inst.publisher_name }}</p>
+                        <p v-if="inst.publication_place" class="mb-1"><strong>Place:</strong> {{ inst.publication_place }}</p>
+                        <p v-if="inst.publication_date" class="mb-1"><strong>Date:</strong> {{ inst.publication_date }}</p>
+                        <p v-if="inst.extent" class="mb-1"><strong>Extent:</strong> {{ inst.extent }}</p>
+                        <p v-if="inst.identifiers && inst.identifiers.length" class="mb-1">
+                            <strong>Identifiers:</strong>
+                            <span v-for="(id, j) in inst.identifiers" :key="j">
+                                {{ parseIdentifiers(id.value) }}<span v-if="j < inst.identifiers.length - 1">, </span>
+                            </span>
+                        </p>
+                        <p v-if="inst.uri" class="mb-0"><small class="text-muted"><a v-if="isUrl(inst.uri)" :href="inst.uri" target="_blank" rel="noopener">{{ inst.uri }}</a><span v-else>{{ inst.uri }}</span></small></p>
+                    </div>
+                </div>
+
+                <div v-if="triples && triples.length" class="mt-3">
+                    <h6>All linked triples ({{ triples.length }})</h6>
+                    <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                        <table class="table table-sm table-striped mb-0">
+                            <thead>
+                                <tr><th>Subject</th><th>Predicate</th><th>Object</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(t, i) in triples" :key="i">
+                                    <td><small><a v-if="isUrl(t.subject)" :href="t.subject" target="_blank" rel="noopener">{{ t.subject }}</a><span v-else>{{ t.subject }}</span></small></td>
+                                    <td><small><a v-if="isUrl(t.predicate)" :href="t.predicate" target="_blank" rel="noopener">{{ t.predicate }}</a><span v-else>{{ t.predicate }}</span></small></td>
+                                    <td><small><a v-if="isUrl(t.object)" :href="t.object" target="_blank" rel="noopener">{{ t.object }}</a><span v-else>{{ t.object }}</span></small></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="text-muted">No stored summary for this record.</div>
+        </div>
+    `,
+};

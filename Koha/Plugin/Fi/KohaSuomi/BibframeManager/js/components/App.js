@@ -7,6 +7,7 @@ import EntityNode from './EntityNode.js';
 import OutputViewer from './OutputViewer.js';
 import MatchCandidates from './MatchCandidates.js';
 import SearchIndex from './SearchIndex.js';
+import RecordDetail from './RecordDetail.js';
 
 export default {
     name: 'BibframeApp',
@@ -15,12 +16,14 @@ export default {
         EntityNode,
         OutputViewer,
         MatchCandidates,
-        SearchIndex
+        SearchIndex,
+        RecordDetail
     },
     setup() {
         const store = useBibframeStore();
         const { getEntityIcon } = useEntityHelpers();
         const activeTab = ref('search');
+        const detailBiblio = ref(null);
         const canEditCatalogue = !!window.BIBFRAME_CAN_EDIT_CATALOGUE;
     const candTable = ref(null);
     const candDt = ref(null);
@@ -32,6 +35,11 @@ export default {
         const handleEdit = async (biblioId) => {
             activeTab.value = 'builder';
             await store.convertRecord(biblioId);
+        };
+
+        const viewDetail = (biblioId) => {
+            detailBiblio.value = biblioId;
+            activeTab.value = 'detail';
         };
 
         const initCandDt = () => {
@@ -179,14 +187,19 @@ export default {
 
         onMounted(() => {
             store.generateRecordId();
-            // Deep-link: ?biblio_id=N auto-loads that record's BIBFRAME graph.
+            // Deep-link: ?biblio_id=N auto-loads that record into the builder.
+            // ?detail=N opens the standalone detail page.
             var params = new URLSearchParams(window.location.search);
             var deepBiblio = params.get('biblio_id');
-            if (deepBiblio && /^\d+$/.test(deepBiblio)) {
+            var deepDetail = params.get('detail');
+            if (deepDetail && /^\d+$/.test(deepDetail)) {
+                detailBiblio.value = deepDetail;
+                activeTab.value = 'detail';
+            } else if (deepBiblio && /^\d+$/.test(deepBiblio)) {
                 activeTab.value = 'builder';
                 handleEdit(deepBiblio);
             }
-        });
+         });
 
         return {
             store,
@@ -199,7 +212,9 @@ export default {
             selected,
             selectedCount,
             doCandBatch,
-            handleEdit
+            handleEdit,
+            viewDetail,
+            detailBiblio
         };
     },
     template: `
@@ -234,6 +249,13 @@ export default {
                             role="tab" :aria-selected="activeTab === 'candidates'"
                             @click="activeTab = 'candidates'">
                         <i class="fas fa-object-group"></i> Work match candidates
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation" v-if="detailBiblio">
+                    <button class="nav-link" :class="{ active: activeTab === 'detail' }"
+                            role="tab" :aria-selected="activeTab === 'detail'"
+                            @click="activeTab = 'detail'">
+                        <i class="fas fa-file-alt"></i> Record detail
                     </button>
                 </li>
             </ul>
@@ -396,12 +418,20 @@ export default {
                 </div>
             </div>
 
+            <div v-if="activeTab === 'detail' && detailBiblio">
+                <div class="bf-section-head">
+                    <h2><i class="fas fa-file-alt"></i> Record detail</h2>
+                    <p>Stored BIBFRAME summary for biblio {{ detailBiblio }}.</p>
+                </div>
+                <RecordDetail :biblio-id="detailBiblio" @edit="handleEdit" @back="activeTab='search'" />
+            </div>
+
             <div v-if="activeTab === 'search'">
                 <div class="bf-section-head">
                     <h2><i class="fas fa-search"></i> Search index</h2>
                     <p>Search the Elasticsearch index built from the semantic store.</p>
                 </div>
-                <SearchIndex :can-edit="canEditCatalogue" @edit="handleEdit" />
+                <SearchIndex :can-edit="canEditCatalogue" @edit="handleEdit" @detail="viewDetail" />
             </div>
         </div>
     `
