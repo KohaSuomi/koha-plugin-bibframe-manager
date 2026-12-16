@@ -400,12 +400,13 @@ body#plugins_bibframemanager_tool .main {
     border-radius: var(--bf-radius-sm);
     padding: 0.5rem;
     margin-bottom: 0.5rem !important;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
 }
 
 #bibframe-app .bf-row .form-control,
 #bibframe-app .bf-row .form-select {
-    min-width: 10rem;
+    min-width: 8rem;
 }
 
 .bf-custom-predicate {
@@ -418,6 +419,11 @@ body#plugins_bibframemanager_tool .main {
 }
 
 .bf-rel-predicate {
+    width: 15rem;
+    flex: 0 0 auto;
+}
+
+.bf-prop-predicate {
     width: 15rem;
     flex: 0 0 auto;
 }

@@ -112,7 +112,7 @@ export default {
                     <div class="mb-3">
                         <h5><i class="fas fa-tags"></i> Properties</h5>
                         <div v-for="(prop, propIndex) in entity.properties" :key="propIndex" class="d-flex gap-2 align-items-center mb-2 bf-row">
-                            <select v-model="prop.predicate" class="form-select">
+                            <select v-model="prop.predicate" class="form-select bf-prop-predicate">
                                 <option value="">Select Property...</option>
                                 <option v-for="suggestion in store.getPropertyOnly(entity.type)"
                                         :key="suggestion.value"
